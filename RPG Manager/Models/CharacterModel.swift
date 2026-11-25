@@ -258,6 +258,23 @@ class CharacterModel {
         characterRef.setValue(character.toAnyObject())
     }
     
+    // write only a character's stats and alive status (used by fights), so other fields
+    // changed elsewhere in the meantime (bag, held item, icon...) aren't overwritten
+    func updateCharacterStats(character: Character) {
+        let characterRef = storyDBRef.child(storyModel.currentStoryID).child("Characters").child(character.characterID)
+        characterRef.updateChildValues([
+            "stats": [
+                "health": character.stats.health,
+                "attack": character.stats.attack,
+                "defense": character.stats.defense,
+                "speed": character.stats.speed,
+                "agility": character.stats.agility,
+                "hp": character.stats.hp
+            ],
+            "alive": character.alive
+        ])
+    }
+    
     func updateCharacter(character: Character) {
         print("updating character in story model")
         let storyRef = Database.database().reference().child("Stories").child(storyModel.currentStoryID)

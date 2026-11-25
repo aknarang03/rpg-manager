@@ -53,4 +53,9 @@ class FightListViewModel: ObservableObject {
         fightModel.deleteFight(fightID: fightID)
     }
 
+    // story creator only (checked in the view)
+    func removeAllFights() {
+        fightModel.deleteAllFights()
+    }
+
 }

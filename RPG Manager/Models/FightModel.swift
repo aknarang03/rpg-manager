@@ -59,27 +59,25 @@ class FightModel {
         }
     }
     
+    // asks firebase whether a fight still exists (used before treating a fight as deleted)
+    func fightExists(fightID: String, completion: @escaping (Bool) -> Void) {
+        storyDBRef.child(storyModel.currentStoryID).child("Fights").child(fightID).getData { error, snapshot in
+            DispatchQueue.main.async {
+                // if we can't tell (e.g. offline), assume it still exists rather than kicking everyone out
+                completion(error != nil || snapshot?.exists() == true)
+            }
+        }
+    }
+    
+    // delete every fight in the current story
+    func deleteAllFights() {
+        storyDBRef.child(storyModel.currentStoryID).child("Fights").removeValue()
+    }
+
     func deleteFight(fightID: String) {
         let storyRef = Database.database().reference().child("Stories").child(storyModel.currentStoryID)
         let fightRef = storyRef.child("Fights").child(fightID)
         fightRef.removeValue()
-    }
-    
-    func addOutcomesToFight(fightID: String, outcome1: String, outcome2: String) {
-        
-        let fightOutcomesRef = storyDBRef.child(storyModel.currentStoryID).child("Fights").child(fightID).child("outcomes")
-        
-        fightOutcomesRef.observeSingleEvent(of: .value) { snapshot in
-            
-            var outcomes = snapshot.value as? [String] ?? []
-            
-            outcomes.append("\(outcome1)\n\(outcome2)")
-            fightOutcomesRef.setValue(outcomes)
-            
-            print("updated outcomes: \(outcomes)")
-            
-        }
-        
     }
     
     func getOutcomeString(type: OutcomeType, attackerName: String, defenderName: String, impact: String, itemName: String) -> String {
@@ -123,17 +121,74 @@ class FightModel {
         fightRef.setValue(fight.toAnyObject())
     }
     
-    func setWinner(fightID: String, winnerID: String) {
+    // take one turn of a shared fight. this is a firebase transaction, so if two devices
+    // try to take the same turn at once, only one of them succeeds.
+    // completion(true) means this device's turn was saved; false means someone else already
+    // took it (or the fight ended), and nothing was changed.
+    func takeTurn(fightID: String, expectedTurn: Int, actorID: String, outcome: String, nextAttackerID: String, winnerID: String? = nil, completion: @escaping (Bool) -> Void) {
         
         let fightRef = storyDBRef.child(storyModel.currentStoryID).child("Fights").child(fightID)
         
-        fightRef.updateChildValues(["winner": winnerID]) { error, _ in
-            if let error = error {
-                print("could not update fight winner: \(error.localizedDescription)")
-            } else {
-                print("updated winner's ID to \(winnerID) for fightID \(fightID).")
+        fightRef.runTransactionBlock({ currentData in
+            
+            // firebase may run this first with no local data; returning success lets it
+            // retry with the real value from the server
+            guard var value = currentData.value as? [String: Any] else {
+                return TransactionResult.success(withValue: currentData)
             }
-        }
+            
+            let complete = value["complete"] as? Bool ?? false
+            let turn = value["turn"] as? Int ?? 0
+            let attacker = value["attackingCharacterID"] as? String
+            
+            // someone else already acted, or the fight is over
+            if complete || turn != expectedTurn || attacker != actorID {
+                return TransactionResult.abort()
+            }
+            
+            var outcomes = value["outcomes"] as? [String] ?? []
+            outcomes.append(outcome)
+            value["outcomes"] = outcomes
+            value["attackingCharacterID"] = nextAttackerID
+            value["turn"] = turn + 1
+            
+            if let winnerID = winnerID {
+                value["winner"] = winnerID
+                value["complete"] = true
+            }
+            
+            currentData.value = value
+            return TransactionResult.success(withValue: currentData)
+            
+        }, andCompletionBlock: { error, committed, _ in
+            if let error = error {
+                print("could not take turn: \(error.localizedDescription)")
+            }
+            DispatchQueue.main.async {
+                completion(committed && error == nil)
+            }
+        }, withLocalEvents: false) // no in-between states (like the fight briefly looking empty); only the final result
+        
+    }
+    
+    // fights created before real-time fights have no shared turn state.
+    // set it once (whoever joins first sets it; later calls change nothing).
+    func initTurnStateIfMissing(fightID: String, firstAttackerID: String) {
+        
+        let fightRef = storyDBRef.child(storyModel.currentStoryID).child("Fights").child(fightID)
+        
+        fightRef.runTransactionBlock({ currentData in
+            guard var value = currentData.value as? [String: Any] else {
+                return TransactionResult.success(withValue: currentData)
+            }
+            if value["attackingCharacterID"] != nil {
+                return TransactionResult.abort() // already set up
+            }
+            value["attackingCharacterID"] = firstAttackerID
+            value["turn"] = value["turn"] as? Int ?? 0
+            currentData.value = value
+            return TransactionResult.success(withValue: currentData)
+        }, andCompletionBlock: nil, withLocalEvents: false)
         
     }
     

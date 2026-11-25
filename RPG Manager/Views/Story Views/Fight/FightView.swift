@@ -26,6 +26,12 @@ struct FightView: View {
                 Spacer()
                 
                 if (!viewModel.fightOngoing) {
+                    if let ended = viewModel.endedMessage {
+                        Text(ended)
+                            .multilineTextAlignment(.center)
+                            .foregroundColor(.secondary)
+                            .padding()
+                    }
                     SetupFightView(viewModel: viewModel)
                 }
                 
@@ -35,6 +41,18 @@ struct FightView: View {
                     Text("\(characterModel.getCharacter(for: viewModel.attackingCharacterID)?.characterName ?? "Unknown")'s Turn")
                         .font(.largeTitle)
                         .padding()
+                    
+                    // only the character's creator or the story creator can take its turn
+                    if !viewModel.canAct {
+                        Text("Waiting for \(viewModel.attackerOwnerName())'s turn…")
+                            .foregroundColor(.secondary)
+                    }
+                    
+                    if let turnError = viewModel.turnError {
+                        Text(turnError)
+                            .font(.caption)
+                            .foregroundColor(.red)
+                    }
                     
                     Spacer()
                     
@@ -57,7 +75,7 @@ struct FightView: View {
                         Button("attack") {
                             viewModel.attackAction()
                             viewModel.showCharacterBag = false
-                        }.disabled(viewModel.showOutcome == true || viewModel.isWorking)
+                        }.disabled(viewModel.showOutcome == true || viewModel.isWorking || !viewModel.canAct)
                         
                         Spacer()
                         
@@ -70,6 +88,7 @@ struct FightView: View {
                                     }.disabled(viewModel.showOutcome == true
                                                || viewModel.isWorking
                                                || bag.isEmpty
+                                               || !viewModel.canAct
                                     )
                                 }
                             }
@@ -94,6 +113,8 @@ struct FightView: View {
                                         
                                     }.disabled(
                                         viewModel.itemToConsume == ""
+                                        || viewModel.isWorking
+                                        || !viewModel.canAct
                                     )
                                     
                                 } // end use item hstack
@@ -107,14 +128,14 @@ struct FightView: View {
                         Button("pass") {
                             viewModel.passAction()
                             viewModel.showCharacterBag = false
-                        }.disabled(viewModel.showOutcome == true || viewModel.isWorking)
+                        }.disabled(viewModel.showOutcome == true || viewModel.isWorking || !viewModel.canAct)
                         
                         Spacer()
                         
                         Button("flee") {
                             viewModel.fleeAction()
                             viewModel.showCharacterBag = false
-                        }.disabled(viewModel.showOutcome == true || viewModel.isWorking)
+                        }.disabled(viewModel.showOutcome == true || viewModel.isWorking || !viewModel.canAct)
                         
                         Spacer()
                         
@@ -130,13 +151,6 @@ struct FightView: View {
                                 .foregroundColor(.red)
                                 .opacity(viewModel.showOutcome ? 1 : 0)
                             
-                        }.onChange(of: viewModel.isWorking) {
-                            if !viewModel.isWorking {
-                                withAnimation {
-                                    print("anim done")
-                                    viewModel.showOutcome = false
-                                }
-                            }
                         }
                         
                     } // end outcome view
@@ -146,13 +160,31 @@ struct FightView: View {
                 Spacer()
                 
                 if (viewModel.fightOngoing) {
-                    Button("Stop") {
-                        viewModel.stopFight()
+                    HStack {
+                        // stop ends the fight for everyone; leave only stops watching on this device
+                        if viewModel.canControlEitherFighter {
+                            Button("Stop") {
+                                viewModel.stopFight()
+                            }
+                            Spacer().frame(width: 40)
+                        }
+                        Button("Leave") {
+                            viewModel.leaveFight()
+                        }
                     }
                 } else {
                     Button("Start") {
                         viewModel.startFight()
                     }.disabled(!viewModel.shouldStart())
+
+                    // say why Start is disabled
+                    if let reason = viewModel.startBlockedReason() {
+                        Text(reason)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal)
+                    }
 
                 }
                 

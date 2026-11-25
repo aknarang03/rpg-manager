@@ -37,8 +37,11 @@ struct Fight {
     var outcomes: [String]?
     var winner: String?
     var complete: Bool
+    // shared turn state, so every device in the fight agrees on whose turn it is
+    var attackingCharacterID: String? // nil for fights created before real-time fights
+    var turn: Int // goes up by 1 every action; used to make sure only one device takes each turn
     
-    init (fightID: String, userID: String, character1ID: String, character2ID: String, outcomes: [String]? = nil, winner: String, complete: Bool) {
+    init (fightID: String, userID: String, character1ID: String, character2ID: String, outcomes: [String]? = nil, winner: String, complete: Bool, attackingCharacterID: String? = nil, turn: Int = 0) {
         self.ref = nil
         self.fightID = fightID
         self.userID = userID
@@ -47,6 +50,8 @@ struct Fight {
         self.outcomes = outcomes
         self.winner = winner
         self.complete = complete
+        self.attackingCharacterID = attackingCharacterID
+        self.turn = turn
     }
     
     init? (snapshot: DataSnapshot) {
@@ -64,6 +69,8 @@ struct Fight {
         
         let outcomes = value["outcomes"] as? [String] ?? []
         let winner = value["winner"] as? String
+        let attackingCharacterID = value["attackingCharacterID"] as? String
+        let turn = value["turn"] as? Int ?? 0
         
         self.ref = snapshot.ref
         self.fightID = fightID
@@ -73,6 +80,8 @@ struct Fight {
         self.outcomes = outcomes
         self.winner = winner
         self.complete = complete
+        self.attackingCharacterID = attackingCharacterID
+        self.turn = turn
     }
     
     func toAnyObject () -> Dictionary<String, Any> {
@@ -82,7 +91,8 @@ struct Fight {
             "userID": self.userID,
             "character1ID": self.character1ID,
             "character2ID": self.character2ID,
-            "complete": self.complete
+            "complete": self.complete,
+            "turn": self.turn
         ]
                 
         // only add bag if it's not nil
@@ -91,6 +101,9 @@ struct Fight {
         }
         if let winner = self.winner {
             dict["winner"] = winner
+        }
+        if let attackingCharacterID = self.attackingCharacterID {
+            dict["attackingCharacterID"] = attackingCharacterID
         }
         
         return dict

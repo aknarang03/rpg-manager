@@ -62,7 +62,7 @@ struct FightDetailView: View {
             
             else {
                 
-                Button("Resume Fight") {
+                Button("Join Fight") {
                     NavigationUtil.popToRootView()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                         NotificationCenter.default.post(name: Notification.Name("resumeFight"), object: fight)

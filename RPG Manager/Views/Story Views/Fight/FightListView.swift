@@ -11,6 +11,8 @@ import SwiftUI
 struct FightListView: View {
     
     @StateObject var viewModel: FightListViewModel = FightListViewModel()
+
+    @State private var showClearAllConfirm = false
     
     var body: some View {
         
@@ -47,6 +49,16 @@ struct FightListView: View {
                         
                         Spacer()
                         
+                        // fights that are still going can be joined from their detail page
+                        if !fight.complete {
+                            Text("LIVE")
+                                .font(.caption2.bold())
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(Color.red))
+                        }
+                        
                         Image(systemName: fight.complete ? "checkmark.circle" : "circle")               .foregroundColor(.gray)
                         
                     } //hstack
@@ -72,7 +84,26 @@ struct FightListView: View {
         }
         
         .navigationBarTitle("Fights")
-        
+        .toolbar {
+            // only the story creator can clear all fights
+            if youAreCurrentStoryCreator() && !viewModel.fights.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Clear All", role: .destructive) {
+                        showClearAllConfirm = true
+                    }
+                    .foregroundColor(.red)
+                }
+            }
+        }
+        .confirmationDialog("Delete all \(viewModel.fights.count) fights?", isPresented: $showClearAllConfirm, titleVisibility: .visible) {
+            Button("Delete All Fights", role: .destructive) {
+                viewModel.removeAllFights()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes every fight and its log for everyone in the story, including live ones. It can't be undone.")
+        }
+
         
     }
     
