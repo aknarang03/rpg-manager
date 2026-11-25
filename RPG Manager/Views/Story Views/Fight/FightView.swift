@@ -93,33 +93,6 @@ struct FightView: View {
                                 }
                             }
                             
-                            if (viewModel.showCharacterBag == true) {
-                                                                
-                                HStack {
-                                    
-                                    Picker("Consumables", selection: $viewModel.itemToConsume) {
-                                        if (viewModel.character1Attacking()) {
-                                            FightBagView(isChar1: true, viewModel: viewModel)
-                                        }
-                                        else {
-                                            FightBagView(isChar1: false, viewModel: viewModel)
-                                        }
-                                    }
-                                    .pickerStyle(MenuPickerStyle())
-                                    
-                                    Button("use") {
-                                        viewModel.consumeItemAction()
-                                        viewModel.showCharacterBag = false
-                                        
-                                    }.disabled(
-                                        viewModel.itemToConsume == ""
-                                        || viewModel.isWorking
-                                        || !viewModel.canAct
-                                    )
-                                    
-                                } // end use item hstack
-                                
-                            } // end show character bag
                             
                         } // end item vstack
                     
@@ -140,6 +113,40 @@ struct FightView: View {
                         Spacer()
                         
                     } // end actions view
+                    
+                    // item picker on its own full-width row: squeezed into the actions row,
+                    // the "use" button could get pushed out on narrower phones
+                    if (viewModel.showCharacterBag == true) {
+                        
+                        HStack {
+                            
+                            Picker("Consumables", selection: $viewModel.itemToConsume) {
+                                Text("Pick an item").tag("")
+                                if (viewModel.character1Attacking()) {
+                                    FightBagView(isChar1: true, viewModel: viewModel)
+                                }
+                                else {
+                                    FightBagView(isChar1: false, viewModel: viewModel)
+                                }
+                            }
+                            .pickerStyle(MenuPickerStyle())
+                            
+                            Button("use") {
+                                viewModel.consumeItemAction()
+                                viewModel.showCharacterBag = false
+                            }
+                            .fixedSize() // never shrink the button away
+                            .disabled(
+                                viewModel.itemToConsume == ""
+                                || viewModel.isWorking
+                                || !viewModel.canAct
+                            )
+                            
+                        } // end use item hstack
+                        .padding(.horizontal)
+                        .padding(.top, 8)
+                        
+                    } // end show character bag
                     
                     Spacer()
                     
