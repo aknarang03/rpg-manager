@@ -9,7 +9,7 @@ import SwiftUI
 
 struct RegisterView: View {
 
-    @ObservedObject var viewModel: RegisterViewModel = RegisterViewModel()
+    @StateObject var viewModel: RegisterViewModel = RegisterViewModel()
 
     @State private var showAlert = false
     @State private var alertMessage = ""

@@ -11,7 +11,7 @@ struct FightView: View {
     
     @State private var showInfo: Bool = false
     
-    @ObservedObject var viewModel: FightViewModel = FightViewModel()
+    @StateObject var viewModel: FightViewModel = FightViewModel()
     
     @EnvironmentObject var appState: AppState
     

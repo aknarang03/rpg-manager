@@ -23,18 +23,29 @@ class MapViewModel: ObservableObject {
     
     @Published var mapImage: UIImage? = nil
 
-    
+    @Published var isUploading: Bool = false
+    @Published var uploadError: String? = nil
+
+
     init() {
         storyModel.$currentStory
+            .receive(on: DispatchQueue.main)
             .assign(to: &$currentStory)
         mapItemModel.$currentMapItems
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] newItems in self?.mapItems = newItems
             print("map items update")}
             .store(in: &cancellables)
     }
-    
+
     func updateStoryMapImg(image: UIImage) {
-        storyModel.uploadMapImg(image: image, imageID: idWithTimeInterval()) // this also calls function that updates database ref
+        isUploading = true
+        uploadError = nil
+        // this also calls function that updates database ref
+        storyModel.uploadMapImg(image: image, imageID: idWithTimeInterval()) { [weak self] error in
+            self?.isUploading = false
+            self?.uploadError = error
+        }
     }
     
     func getIcon(type: String, id: String) -> String {
@@ -46,6 +57,12 @@ class MapViewModel: ObservableObject {
     }
     
     func updatePosition(item: MapItem) {
+        // update our local copy right away so the icon stays where it was dropped.
+        // otherwise it briefly shows the old position until firebase's observer
+        // sends the new one back (the flicker).
+        if let index = mapItems.firstIndex(where: { $0.iconID == item.iconID }) {
+            mapItems[index] = item
+        }
         mapItemModel.updateMapItem(mapItem: item)
     }
     

@@ -16,8 +16,17 @@ class FightDetailViewModel: ObservableObject {
     
     @Published var fight: Fight
     
+    private var cancellables: Set<AnyCancellable> = []
+    
     init(fight: Fight) {
         self.fight = fight
+        // keep this screen in sync with firebase: when the list in the model updates,
+        // pick out our fight by ID. (needed now that the view keeps one view model with @StateObject)
+        fightModel.$currentFights
+            .compactMap { $0.first(where: { $0.fightID == fight.fightID }) }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] updated in self?.fight = updated }
+            .store(in: &cancellables)
     }
     
     func getWinner() -> Character {

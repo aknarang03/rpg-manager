@@ -10,13 +10,13 @@ import SwiftUI
 
 struct FightDetailView: View {
     
-    @ObservedObject var viewModel: FightDetailViewModel
+    @StateObject var viewModel: FightDetailViewModel
     
     var fight: Fight
     
     // pass fight to view model
     init(fight: Fight) {
-        _viewModel = ObservedObject(wrappedValue: FightDetailViewModel(fight: fight))
+        _viewModel = StateObject(wrappedValue: FightDetailViewModel(fight: fight))
         self.fight = fight
     }
 

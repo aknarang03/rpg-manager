@@ -11,7 +11,7 @@ import PhotosUI
 
 struct CharacterDetailView: View {
         
-    @ObservedObject var viewModel: CharacterDetailViewModel
+    @StateObject var viewModel: CharacterDetailViewModel
     @EnvironmentObject var appState: AppState
     
     @Environment(\.dismiss) private var dismiss
@@ -20,7 +20,7 @@ struct CharacterDetailView: View {
     
     // pass character to view model
     init(character: Character) {
-        _viewModel = ObservedObject(wrappedValue: CharacterDetailViewModel(character: character))
+        _viewModel = StateObject(wrappedValue: CharacterDetailViewModel(character: character))
         self.character = character
     }
     
@@ -31,36 +31,37 @@ struct CharacterDetailView: View {
     
     var body: some View {
         
-        NavigationView {
-            
-           // ScrollView {
-                
+        // no NavigationView here: this screen is pushed inside the Characters tab's
+        // NavigationView, and a nested one adds an empty nav bar (the gap at the top).
+        // one List for the whole page so everything, including the bag, scrolls together.
+        List {
+
                 VStack {
-                    
+
                     Text(character.characterName)
                         .font(.largeTitle)
-                        .padding()
+                        .padding(.bottom, 4)
                     Text("\(character.characterDescription)")
                     Text("\(character.alive ? "alive" : "dead") \(character.isPlayer ? "player" : "NPC")")
-                    
-                    Spacer()
-                    
+
                     if let iconURLString = character.iconURL, let url = URL(string: iconURLString) {
                         IconView(url: url)
+                            .padding(.top)
                     }
-                                        
-                    Spacer()
-                    
+
+                }
+                .frame(maxWidth: .infinity)
+                .listRowSeparator(.hidden)
+
+                VStack {
                     StatsView(viewModel: viewModel)
-                    
-                    Spacer()
-                    
-                    Text("created by: \(viewModel.uidToUsername(uid: character.creatorID))")
-                    
-                    Spacer()
-                    Divider()
-                    Spacer()
-                    
+                }
+                .listRowSeparator(.hidden)
+
+                Text("created by: \(viewModel.uidToUsername(uid: character.creatorID))")
+                    .frame(maxWidth: .infinity)
+
+                VStack {
                     if character.heldItem == nil || character.heldItem == "" {
                         Text("holding nothing")
                     }
@@ -72,15 +73,13 @@ struct CharacterDetailView: View {
                     } else {
                         Text("holding nothing")
                     }
-                    
-                    Text("Bag")
-                        .font(.title2)
-                        .padding(.top)
-                    
-                    CharacterBagView(character: viewModel.character)
-                    
-                    Spacer()
-                    
+                }
+                .frame(maxWidth: .infinity)
+                .listRowSeparator(.hidden)
+
+                // heading + one row per item
+                CharacterBagView(character: viewModel.character)
+
                     HStack {
                         
                         IconPicker { image in
@@ -111,20 +110,18 @@ struct CharacterDetailView: View {
                                 }
                             }
                         }
-                        
+
                     }
-                    
-                    Spacer()
-                    
-                } // VStack
-                .padding()
-                
-                
-            //} // ScrollView
-            
-            
-        } // NavigationView
-        
+                    // borderless: otherwise tapping anywhere in this list row
+                    // would trigger every button in it at once
+                    .buttonStyle(.borderless)
+                    .padding(.top)
+                    .listRowSeparator(.hidden)
+
+        } // List
+        .listStyle(.plain)
+        .navigationBarTitleDisplayMode(.inline)
+
     } // View
             
 }
@@ -132,7 +129,8 @@ struct CharacterDetailView: View {
 
 struct StatsView: View {
     
-    let viewModel: CharacterDetailViewModel
+    // passed in from the parent, so @ObservedObject (redraws when stats change)
+    @ObservedObject var viewModel: CharacterDetailViewModel
     
     var body: some View {
         

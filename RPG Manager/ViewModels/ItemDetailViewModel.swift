@@ -29,6 +29,13 @@ class ItemDetailViewModel: ObservableObject {
         characterModel.$currentCharacters
             .sink { [weak self] newChars in self?.characters = newChars }
             .store(in: &cancellables)
+        // keep this screen in sync with firebase: when the list in the model updates,
+        // pick out our item by ID. (needed now that the view keeps one view model with @StateObject)
+        itemModel.$currentItems
+            .compactMap { $0.first(where: { $0.itemID == item.itemID }) }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] updated in self?.item = updated }
+            .store(in: &cancellables)
     }
     
     func uidToUsername(uid: String) -> String {

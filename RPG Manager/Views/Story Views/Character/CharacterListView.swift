@@ -11,7 +11,7 @@ struct CharacterListView: View {
     
     @State private var showInfo: Bool = false
     
-    @ObservedObject var viewModel: CharacterListViewModel = CharacterListViewModel()
+    @StateObject var viewModel: CharacterListViewModel = CharacterListViewModel()
     @EnvironmentObject var appState: AppState
         
     @State private var selectedStory: Story?

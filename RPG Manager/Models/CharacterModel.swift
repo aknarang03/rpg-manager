@@ -230,9 +230,11 @@ class CharacterModel {
             var bag = snapshot.value as? [String: Int] ?? [:]
             
             if let currentQuantity = bag[itemID] {
-                bag[itemID] = currentQuantity - removingAmt // removing from prev quantity
-                if currentQuantity <= 1 {
-                    bag.removeValue(forKey: itemID) // remove item reference from bag
+                let newQuantity = currentQuantity - removingAmt // removing from prev quantity
+                if newQuantity <= 0 {
+                    bag.removeValue(forKey: itemID) // none left; remove item reference from bag
+                } else {
+                    bag[itemID] = newQuantity
                 }
             }
             

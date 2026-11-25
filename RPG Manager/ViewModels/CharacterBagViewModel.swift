@@ -21,8 +21,17 @@ class CharacterBagViewModel: ObservableObject {
     
     @Published var bagOwner: Character
     
+    private var cancellables: Set<AnyCancellable> = []
+    
     init(character: Character) {
         self.bagOwner = character
+        // keep this screen in sync with firebase: when the list in the model updates,
+        // pick out our character by ID. (needed now that the view keeps one view model with @StateObject)
+        characterModel.$currentCharacters
+            .compactMap { $0.first(where: { $0.characterID == character.characterID }) }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] updated in self?.bagOwner = updated }
+            .store(in: &cancellables)
     }
     
     func itemIdToItemName(itemID: String) -> String {

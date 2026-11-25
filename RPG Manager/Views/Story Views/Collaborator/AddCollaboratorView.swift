@@ -9,7 +9,7 @@ import SwiftUI
 
 struct AddCollaboratorView: View {
     
-    @ObservedObject var viewModel: AddCollaboratorViewModel = AddCollaboratorViewModel()
+    @StateObject var viewModel: AddCollaboratorViewModel = AddCollaboratorViewModel()
     @EnvironmentObject var appState: AppState
 
     var body: some View {

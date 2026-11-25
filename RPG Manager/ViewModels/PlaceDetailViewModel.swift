@@ -19,8 +19,17 @@ class PlaceDetailViewModel: ObservableObject {
     
     @Published var place: Place
     
+    private var cancellables: Set<AnyCancellable> = []
+    
     init(place: Place) {
         self.place = place
+        // keep this screen in sync with firebase: when the list in the model updates,
+        // pick out our place by ID. (needed now that the view keeps one view model with @StateObject)
+        placeModel.$currentPlaces
+            .compactMap { $0.first(where: { $0.placeID == place.placeID }) }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] updated in self?.place = updated }
+            .store(in: &cancellables)
     }
     
     func uidToUsername(uid: String) -> String {

@@ -9,7 +9,7 @@ import SwiftUI
 
 struct AddCharacterView: View {
     
-    @ObservedObject var viewModel: AddCharacterViewModel = AddCharacterViewModel()
+    @StateObject var viewModel: AddCharacterViewModel = AddCharacterViewModel()
     @EnvironmentObject var appState: AppState
 
     var body: some View {

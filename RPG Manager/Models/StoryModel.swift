@@ -203,41 +203,63 @@ class StoryModel {
         collaboratorRef.removeValue()
     }
     
-    func uploadMapImg(image: UIImage, imageID: String) { // for current story
-        
+    // completion gets nil on success, or an error message on failure (always called on main thread)
+    func uploadMapImg(image: UIImage, imageID: String, completion: @escaping (String?) -> Void = { _ in }) { // for current story
+
         let storageRef = Storage.storage().reference()
-        let imageRef = storageRef.child("images/\(imageID).png")
-        
-        guard let imageData = image.pngData() else {
+        let imageRef = storageRef.child("images/\(imageID).jpg")
+
+        // photos straight from the library are huge as PNGs (often 10-30 MB), which makes
+        // uploading and downloading the map very slow. shrink it and save as JPEG instead.
+        guard let imageData = resizedForUpload(image).jpegData(compressionQuality: 0.8) else {
             print("failed to get image data")
+            completion("Could not read the selected image.")
             return
         }
-        
+
         let metadata = StorageMetadata()
-        metadata.contentType = "image/png"
-        
+        metadata.contentType = "image/jpeg"
+
         imageRef.putData(imageData, metadata: metadata) { metadata, error in
-            
+
             if let error = error {
                 print("cannot upload; \(error.localizedDescription)")
+                DispatchQueue.main.async { completion("Upload failed: \(error.localizedDescription)") }
                 return
             }
 
-            // url for character
+            // url for map
             imageRef.downloadURL { url, error in
-                if let error = error {
-                    print("cannot get download URL; \(error.localizedDescription)")
-                } else if let url = url {
-                    print("got download URL; \(url.absoluteString)")
-                    self.updateMapImg(imageURL: url.absoluteString)
+                DispatchQueue.main.async {
+                    if let error = error {
+                        print("cannot get download URL; \(error.localizedDescription)")
+                        completion("Could not get image URL: \(error.localizedDescription)")
+                    } else if let url = url {
+                        print("got download URL; \(url.absoluteString)")
+                        self.updateMapImg(imageURL: url.absoluteString)
+                        completion(nil)
+                    }
                 }
             }
         }
-        
+
     }
-    
+
+    // scale the image down so its longest side is at most maxDimension points
+    private func resizedForUpload(_ image: UIImage, maxDimension: CGFloat = 2048) -> UIImage {
+        let longest = max(image.size.width, image.size.height)
+        guard longest > maxDimension else { return image }
+        let scale = maxDimension / longest
+        let newSize = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: newSize, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: newSize))
+        }
+    }
+
     func updateMapImg(imageURL: String) {
-        let storyRef = Database.database().reference().child("Stories").child(storyModel.currentStoryID)
+        let storyRef = storyDBRef.child(currentStoryID)
         storyRef.child("mapImageURL").setValue(imageURL)
         if var story = currentStory {
             story.mapImageURL = imageURL

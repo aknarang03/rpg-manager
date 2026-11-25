@@ -9,7 +9,7 @@ import SwiftUI
 
 struct StoryListView: View {
     
-    @ObservedObject var viewModel: StoryListViewModel = StoryListViewModel()
+    @StateObject var viewModel: StoryListViewModel = StoryListViewModel()
     @EnvironmentObject var appState: AppState
     
     let userModel = UserModel.shared

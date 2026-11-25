@@ -9,13 +9,13 @@ import SwiftUI
 
 struct StoryView: View {
     
-    @ObservedObject var viewModel: StoryViewModel = StoryViewModel()
+    @StateObject var viewModel: StoryViewModel = StoryViewModel()
     @EnvironmentObject var appState: AppState
     
     var body: some View {
         
-        NavigationView {
-            
+        // no NavigationView around the TabView: each tab has its own navigation,
+        // and an outer one adds an extra empty nav bar (gap) on top of every tab
             TabView {
                 CharacterListView()
                     .tabItem {
@@ -61,8 +61,6 @@ struct StoryView: View {
 //                    }
 //                }
 //            }
-            
-        }
         
     }
     

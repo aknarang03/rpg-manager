@@ -12,7 +12,7 @@ struct PlaceListView: View {
     
     @State private var showInfo: Bool = false
     
-    @ObservedObject var viewModel: PlaceListViewModel = PlaceListViewModel()
+    @StateObject var viewModel: PlaceListViewModel = PlaceListViewModel()
     @EnvironmentObject var appState: AppState
         
     @State private var selectedStory: Story?

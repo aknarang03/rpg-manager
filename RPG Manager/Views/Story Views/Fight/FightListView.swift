@@ -10,7 +10,7 @@ import SwiftUI
 
 struct FightListView: View {
     
-    @ObservedObject var viewModel: FightListViewModel = FightListViewModel()
+    @StateObject var viewModel: FightListViewModel = FightListViewModel()
     
     var body: some View {
         

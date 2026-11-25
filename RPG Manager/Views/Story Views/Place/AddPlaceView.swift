@@ -10,7 +10,7 @@ import SwiftUI
 
 struct AddPlaceView: View {
     
-    @ObservedObject var viewModel: AddPlaceViewModel = AddPlaceViewModel()
+    @StateObject var viewModel: AddPlaceViewModel = AddPlaceViewModel()
     @EnvironmentObject var appState: AppState
 
     var body: some View {

@@ -9,7 +9,7 @@ import SwiftUI
 
 struct LoginView: View {
     
-    @ObservedObject var viewModel: LoginViewModel = LoginViewModel()
+    @StateObject var viewModel: LoginViewModel = LoginViewModel()
     @EnvironmentObject var appState: AppState
     
     @State private var showAlert = false

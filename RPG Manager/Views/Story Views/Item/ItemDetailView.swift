@@ -12,7 +12,7 @@ import PhotosUI
 
 struct ItemDetailView: View {
     
-    @ObservedObject var viewModel: ItemDetailViewModel
+    @StateObject var viewModel: ItemDetailViewModel
     @EnvironmentObject var appState: AppState
     
     @Environment(\.dismiss) private var dismiss
@@ -21,7 +21,7 @@ struct ItemDetailView: View {
     
     // pass item to view model
     init(item: Item) {
-        _viewModel = ObservedObject(wrappedValue: ItemDetailViewModel(item: item))
+        _viewModel = StateObject(wrappedValue: ItemDetailViewModel(item: item))
         self.item = item
     }
     

@@ -23,9 +23,28 @@ class CharacterDetailViewModel: ObservableObject {
     @Published var character: Character
     @Published var stats: Stats
     
+    private var cancellables: Set<AnyCancellable> = []
+    
     init(character: Character) {
         self.character = character
         self.stats = characterModel.getTruncatedStats(characterID: character.characterID)
+        // keep this screen in sync with firebase: when the list in the model updates,
+        // pick out our character by ID. (needed now that the view keeps one view model with @StateObject)
+        characterModel.$currentCharacters
+            .compactMap { $0.first(where: { $0.characterID == character.characterID }) }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] updated in
+                guard let self = self else { return }
+                self.character = updated
+                self.stats = self.characterModel.getTruncatedStats(characterID: updated.characterID)
+            }
+            .store(in: &cancellables)
+        // track whether this character is on the map so the +Map / -Map button updates
+        mapItemModel.$currentMapItems
+            .map { $0.contains(where: { $0.iconID == character.characterID }) }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] inMap in self?.isInMap = inMap }
+            .store(in: &cancellables)
     }
     
     func uidToUsername(uid: String) -> String {
@@ -37,15 +56,17 @@ class CharacterDetailViewModel: ObservableObject {
     }
     
     func addCharacterToMap() {
-        mapItemModel.addMapItemToStory(mapItem: MapItem(iconID: character.characterID, coordinates: Coordinates(x: 100, y: 100), type: MapItemType.character.rawValue))
+        mapItemModel.addMapItemToStory(mapItem: MapItem(iconID: character.characterID, coordinates: Coordinates(x: 0.5, y: 0.5) /* center of the map */, type: MapItemType.character.rawValue))
     }
     
     func removeCharacterFromMap() {
         mapItemModel.deleteMapItem(iconID: character.characterID)
     }
     
+    @Published var isInMap: Bool = false
+    
     func characterAlreadyInMap() -> Bool {
-        return mapItemModel.currentMapItems.contains(where: { $0.iconID == character.characterID })
+        return isInMap
     }
     
     func itemIdToItemName(itemID: String) -> String {

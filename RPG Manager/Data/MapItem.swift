@@ -9,9 +9,18 @@ import Foundation
 import Firebase
 import FirebaseDatabase
 
+// position on the map image as a fraction of its size:
+// (0, 0) is the top-left corner, (1, 1) the bottom-right, (0.5, 0.5) the center.
+// this way an icon lands on the same spot of the map on every screen size.
+// (older items were saved in screen points, so their values are > 1; see isLegacyPoints)
 struct Coordinates{
     var x: CGFloat
     var y: CGFloat
+
+    // true for positions saved before the switch to fractions
+    var isLegacyPoints: Bool {
+        return x > 1 || y > 1
+    }
 }
 
 enum MapItemType: String, CaseIterable {

@@ -9,7 +9,7 @@ import SwiftUI
 
 struct AddStoryView: View {
     
-    @ObservedObject var viewModel: AddStoryViewModel = AddStoryViewModel()
+    @StateObject var viewModel: AddStoryViewModel = AddStoryViewModel()
     @EnvironmentObject var appState: AppState
 
     var body: some View {

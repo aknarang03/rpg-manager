@@ -9,7 +9,7 @@ import SwiftUI
 
 struct InfoView: View {
     
-    @ObservedObject var viewModel: InfoViewModel = InfoViewModel()
+    @StateObject var viewModel: InfoViewModel = InfoViewModel()
     @EnvironmentObject var appState: AppState
         
     let userModel = UserModel.shared

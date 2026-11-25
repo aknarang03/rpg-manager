@@ -10,7 +10,7 @@ import SwiftUI
 
 struct AddItemView: View {
     
-    @ObservedObject var viewModel: AddItemViewModel = AddItemViewModel()
+    @StateObject var viewModel: AddItemViewModel = AddItemViewModel()
     @EnvironmentObject var appState: AppState
 
     var body: some View {

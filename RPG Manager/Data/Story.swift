@@ -26,6 +26,7 @@ struct Story {
         self.storyDescription = storyDescription
         self.creator = creator
         self.collaborators = nil
+        self.mapImageURL = mapImageURL.isEmpty ? nil : mapImageURL
     }
     
     init? (snapshot: DataSnapshot) {

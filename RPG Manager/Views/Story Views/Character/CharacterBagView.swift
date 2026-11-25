@@ -9,13 +9,13 @@ import SwiftUI
 
 struct CharacterBagView: View {
     
-    @ObservedObject var viewModel: CharacterBagViewModel
+    @StateObject var viewModel: CharacterBagViewModel
     
     var character: Character
     
     // pass character to view model
     init(character: Character) {
-        _viewModel = ObservedObject(wrappedValue: CharacterBagViewModel(character: character))
+        _viewModel = StateObject(wrappedValue: CharacterBagViewModel(character: character))
         self.character = character
     }
         
@@ -24,7 +24,32 @@ struct CharacterBagView: View {
     
     var body: some View {
         
-        VStack {
+        // no List or VStack here: these rows go straight into CharacterDetailView's List,
+        // so the whole character page scrolls together (and swipe to delete still works)
+        Group {
+            
+            // the alert is attached to the heading only; modifiers on a Group get
+            // copied onto every row, which would attach one alert per bag item
+            Text("Bag")
+                .font(.title2)
+                .padding(.top)
+                .listRowSeparator(.hidden)
+                .alert(popupMessage, isPresented: $showPopup) {
+                    
+                    if (viewModel.itemType == "consumable" || viewModel.itemType == "equippable") {
+                        Button("Yes", role: .none) {
+                            viewModel.itemAction()
+                        }
+                        Button("No", role: .cancel) {
+                            showPopup=false
+                        }
+                    } else {
+                        Button("OK", role: .cancel) {
+                            showPopup=false
+                        }
+                    }
+                    
+                } // alert
             
             if let bag = character.bag {
                 
@@ -36,8 +61,6 @@ struct CharacterBagView: View {
                 
                 else {
                     
-                    List {
-                        
                         ForEach(bag.keys.sorted(), id: \.self) { itemID in
                             
                             HStack {
@@ -107,9 +130,6 @@ struct CharacterBagView: View {
                             
                             
                         } // ForEach
-                        
-                        
-                    } // List
                     
                 }
                 
@@ -119,23 +139,7 @@ struct CharacterBagView: View {
                     .italic()
             }
             
-        } // VStack
-        .alert(popupMessage, isPresented: $showPopup) {
-            
-            if (viewModel.itemType == "consumable" || viewModel.itemType == "equippable") {
-                Button("Yes", role: .none) {
-                    viewModel.itemAction()
-                }
-                Button("No", role: .cancel) {
-                    showPopup=false
-                }
-            } else {
-                Button("OK", role: .cancel) {
-                    showPopup=false
-                }
-            }
-            
-        } // alert
+        } // Group
         
     } // View
 

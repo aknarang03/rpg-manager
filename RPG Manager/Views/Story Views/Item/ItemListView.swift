@@ -11,7 +11,7 @@ struct ItemListView: View {
     
     @State private var showInfo: Bool = false
     
-    @ObservedObject var viewModel: ItemListViewModel = ItemListViewModel()
+    @StateObject var viewModel: ItemListViewModel = ItemListViewModel()
     @EnvironmentObject var appState: AppState
         
     @State private var selectedStory: Story?
