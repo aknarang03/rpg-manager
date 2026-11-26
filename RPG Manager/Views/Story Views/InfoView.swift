@@ -11,7 +11,11 @@ struct InfoView: View {
     
     @StateObject var viewModel: InfoViewModel = InfoViewModel()
     @EnvironmentObject var appState: AppState
-        
+
+    @State private var showDeleteStoryConfirm = false
+    // the collaborator waiting on "are you sure?" (nil when no popup)
+    @State private var collaboratorToRemove: String? = nil
+
     let userModel = UserModel.shared
     
     var body: some View {
@@ -50,7 +54,7 @@ struct InfoView: View {
                             if youAreCurrentStoryCreator() {
                                 
                                 Button() {
-                                    viewModel.removeCollaborator(uid: collaborator)
+                                    collaboratorToRemove = collaborator
                                 } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
@@ -62,7 +66,23 @@ struct InfoView: View {
                     }
                     
                 } // list
-                
+                // on the list, not each row, so there's only one popup
+                .alert(
+                    "Remove \(viewModel.uidToUsername(uid: collaboratorToRemove ?? "")) from this story?",
+                    isPresented: Binding(
+                        get: { collaboratorToRemove != nil },
+                        set: { if !$0 { collaboratorToRemove = nil } }
+                    )
+                ) {
+                    Button("Remove", role: .destructive) {
+                        if let uid = collaboratorToRemove {
+                            viewModel.removeCollaborator(uid: uid)
+                        }
+                        collaboratorToRemove = nil
+                    }
+                    Button("Cancel", role: .cancel) { collaboratorToRemove = nil }
+                }
+
                 NavigationLink(destination: AddCollaboratorView()) {
                      Text("Add Collaborator")
                 }
@@ -74,8 +94,16 @@ struct InfoView: View {
                     if youAreCurrentStoryCreator() {
                         Spacer()
                         Button("Delete Story") {
-                            viewModel.deleteStory()
-                            appState.isInStory = false
+                            showDeleteStoryConfirm = true
+                        }
+                        .alert("Delete \(viewModel.currentStory.storyName)?", isPresented: $showDeleteStoryConfirm) {
+                            Button("Delete", role: .destructive) {
+                                viewModel.deleteStory()
+                                appState.isInStory = false
+                            }
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("This deletes the story and everything in it for everyone. It can't be undone.")
                         }
                     }
                 }

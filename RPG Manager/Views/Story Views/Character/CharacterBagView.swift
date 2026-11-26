@@ -21,7 +21,9 @@ struct CharacterBagView: View {
         
     @State private var showPopup = false
     @State private var popupMessage = ""
-    
+    // the bag item waiting on "are you sure?" (nil when no popup)
+    @State private var itemToRemove: String? = nil
+
     var body: some View {
         
         // no List or VStack here: these rows go straight into CharacterDetailView's List,
@@ -50,7 +52,24 @@ struct CharacterBagView: View {
                     }
                     
                 } // alert
-            
+                // also on the heading, so there's one popup instead of one per row
+                .alert(
+                    "Remove one \(viewModel.itemIdToItemName(itemID: itemToRemove ?? "")) from the bag?",
+                    isPresented: Binding(
+                        get: { itemToRemove != nil },
+                        set: { if !$0 { itemToRemove = nil } }
+                    )
+                ) {
+                    Button("Remove", role: .destructive) {
+                        if let itemID = itemToRemove {
+                            viewModel.itemID = itemID
+                            viewModel.deleteItem(characterID: character.characterID)
+                        }
+                        itemToRemove = nil
+                    }
+                    Button("Cancel", role: .cancel) { itemToRemove = nil }
+                }
+
             if let bag = character.bag {
                 
                 if bag.isEmpty {
@@ -118,8 +137,7 @@ struct CharacterBagView: View {
                                 if (youAreCharacterCreator(character: character) || youAreCurrentStoryCreator()) && character.alive {
                                     
                                     Button() {
-                                        viewModel.itemID = itemID
-                                        viewModel.deleteItem(characterID: character.characterID)
+                                        itemToRemove = itemID
                                     } label: {
                                         Label("Delete", systemImage: "trash")
                                     }

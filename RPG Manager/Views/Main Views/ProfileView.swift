@@ -11,7 +11,9 @@ struct ProfileView: View {
     
     @StateObject var viewModel: ProfileViewModel = ProfileViewModel()
     @EnvironmentObject var appState: AppState
-        
+
+    @State private var showDeleteConfirm = false
+
     let userModel = UserModel.shared
     
     var body: some View {
@@ -35,10 +37,18 @@ struct ProfileView: View {
                 Spacer()
                 
                 Button("Delete Account") {
-                    Task {
-                        await viewModel.deleteAccount()
-                        appState.isLoggedIn = false
+                    showDeleteConfirm = true
+                }
+                .alert("Delete your account?", isPresented: $showDeleteConfirm) {
+                    Button("Delete", role: .destructive) {
+                        Task {
+                            await viewModel.deleteAccount()
+                            appState.isLoggedIn = false
+                        }
                     }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("This can't be undone.")
                 }
                 
                 Spacer()

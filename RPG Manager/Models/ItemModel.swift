@@ -40,9 +40,42 @@ class ItemModel {
     }
     
     func deleteItem(itemID: String) {
+        // first, while we still know what the item does: take it out of every bag
+        if let item = getItem(for: itemID) {
+            removeFromAllBags(item: item)
+        }
         let storyRef = Database.database().reference().child("Stories").child(storyModel.currentStoryID)
         let itemRef = storyRef.child("Items").child(itemID)
         itemRef.removeValue()
+    }
+
+    // removes a deleted item from every character's bag and undoes what it was doing to them,
+    // the same way deleting it from a bag does: unequip it if it's held, and take passive
+    // stat changes back off (once per copy, since each copy given applied them once)
+    private func removeFromAllBags(item: Item) {
+        for character in CharacterModel.shared.currentCharacters {
+            guard let quantity = character.bag?[item.itemID] else { continue }
+
+            var updated = character
+            var timesToUndo = 0
+            if updated.heldItem == item.itemID {
+                updated.heldItem = nil
+                timesToUndo += 1
+            }
+            if item.type == "passive" {
+                timesToUndo += quantity
+            }
+            for _ in 0..<timesToUndo {
+                updated = unapplyStatChanges(to: updated, item: item)
+            }
+
+            updated.bag?.removeValue(forKey: item.itemID)
+            if updated.stats.hp <= 0 {
+                updated.alive = false
+            }
+            // one write per character, so the changes don't overwrite each other
+            CharacterModel.shared.updateCharacter(character: updated)
+        }
     }
     
     func observeCurrentItems() {

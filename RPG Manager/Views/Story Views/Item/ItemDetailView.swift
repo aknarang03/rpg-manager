@@ -16,6 +16,8 @@ struct ItemDetailView: View {
     @EnvironmentObject var appState: AppState
     
     @Environment(\.dismiss) private var dismiss
+
+    @State private var showDeleteConfirm = false
     
     var item: Item
     
@@ -94,13 +96,21 @@ struct ItemDetailView: View {
                         if youAreCurrentStoryCreator() || youAreItemCreator(item: item) {
                             Spacer()
                             Button {
-                                viewModel.deleteItem()
-                                dismiss()
+                                showDeleteConfirm = true
                             } label: {
                                 Image(systemName: "trash")
                                     .font(.title2)
                             }
                             .accessibilityLabel("Delete")
+                            .alert("Delete \(item.itemName)?", isPresented: $showDeleteConfirm) {
+                                Button("Delete", role: .destructive) {
+                                    viewModel.deleteItem()
+                                    dismiss()
+                                }
+                                Button("Cancel", role: .cancel) {}
+                            } message: {
+                                Text("This can't be undone.")
+                            }
                         }
                     }
                     

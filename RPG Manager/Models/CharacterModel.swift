@@ -250,6 +250,8 @@ class CharacterModel {
         let storyRef = Database.database().reference().child("Stories").child(storyModel.currentStoryID)
         let characterRef = storyRef.child("Characters").child(characterID)
         characterRef.removeValue()
+        // take its icon off the map too (does nothing if it wasn't on the map)
+        MapItemModel.shared.deleteMapItem(iconID: characterID)
     }
         
     func addCharacterToStory(character: Character) {

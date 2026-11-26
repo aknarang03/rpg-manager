@@ -28,6 +28,7 @@ struct CharacterDetailView: View {
     
     @State private var showPopup = false
     @State private var popupMessage = ""
+    @State private var showDeleteConfirm = false
     
     var body: some View {
         
@@ -119,13 +120,21 @@ struct CharacterDetailView: View {
                             if youAreCurrentStoryCreator() || youAreCharacterCreator(character: character) {
                                 Spacer()
                                 Button {
-                                    viewModel.deleteCharacter()
-                                    dismiss()
+                                    showDeleteConfirm = true
                                 } label: {
                                     Image(systemName: "trash")
                                         .font(.title2)
                                 }
                                 .accessibilityLabel("Delete")
+                                .alert("Delete \(character.characterName)?", isPresented: $showDeleteConfirm) {
+                                    Button("Delete", role: .destructive) {
+                                        viewModel.deleteCharacter()
+                                        dismiss()
+                                    }
+                                    Button("Cancel", role: .cancel) {}
+                                } message: {
+                                    Text("This can't be undone.")
+                                }
                             }
                         }
 

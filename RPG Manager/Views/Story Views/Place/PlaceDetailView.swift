@@ -16,6 +16,8 @@ struct PlaceDetailView: View {
     @EnvironmentObject var appState: AppState
     
     @Environment(\.dismiss) private var dismiss
+
+    @State private var showDeleteConfirm = false
     
     var place: Place
     
@@ -78,13 +80,21 @@ struct PlaceDetailView: View {
                         if youAreCurrentStoryCreator() || youArePlaceCreator(place: place) {
                             Spacer()
                             Button {
-                                viewModel.deletePlace()
-                                dismiss()
+                                showDeleteConfirm = true
                             } label: {
                                 Image(systemName: "trash")
                                     .font(.title2)
                             }
                             .accessibilityLabel("Delete")
+                            .alert("Delete \(place.placeName)?", isPresented: $showDeleteConfirm) {
+                                Button("Delete", role: .destructive) {
+                                    viewModel.deletePlace()
+                                    dismiss()
+                                }
+                                Button("Cancel", role: .cancel) {}
+                            } message: {
+                                Text("This can't be undone.")
+                            }
                         }
                     }
                     

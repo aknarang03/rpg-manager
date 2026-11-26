@@ -43,6 +43,8 @@ class PlaceModel {
         let storyRef = Database.database().reference().child("Stories").child(storyModel.currentStoryID)
         let placeRef = storyRef.child("Places").child(placeID)
         placeRef.removeValue()
+        // take its icon off the map too (does nothing if it wasn't on the map)
+        MapItemModel.shared.deleteMapItem(iconID: placeID)
     }
     
     func observeCurrentPlaces() {

@@ -13,6 +13,8 @@ struct FightListView: View {
     @StateObject var viewModel: FightListViewModel = FightListViewModel()
 
     @State private var showClearAllConfirm = false
+    // the fight waiting on "are you sure?" (nil when no popup)
+    @State private var fightToDelete: String? = nil
     
     var body: some View {
         
@@ -68,7 +70,7 @@ struct FightListView: View {
                         if youAreCurrentStoryCreator() {
                             
                             Button() {
-                                viewModel.removeFight(fightID: fight.fightID)
+                                fightToDelete = fight.fightID
                             } label: {
                                 Label("Delete", systemImage: "trash")
                             }
@@ -102,6 +104,24 @@ struct FightListView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This removes every fight and its log for everyone in the story, including live ones. It can't be undone.")
+        }
+        // one popup for the whole list, not one per row
+        .alert(
+            "Delete this fight?",
+            isPresented: Binding(
+                get: { fightToDelete != nil },
+                set: { if !$0 { fightToDelete = nil } }
+            )
+        ) {
+            Button("Delete", role: .destructive) {
+                if let fightID = fightToDelete {
+                    viewModel.removeFight(fightID: fightID)
+                }
+                fightToDelete = nil
+            }
+            Button("Cancel", role: .cancel) { fightToDelete = nil }
+        } message: {
+            Text("This removes the fight and its log for everyone. It can't be undone.")
         }
 
         

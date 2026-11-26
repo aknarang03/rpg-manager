@@ -72,6 +72,36 @@ func unapplyStatChanges(characterID: String, itemID: String) -> Character {
     
 }
 
+// same as unapplyStatChanges, but on a character we already have instead of looking it up,
+// so several changes can be made to one copy before saving it once
+func unapplyStatChanges(to character: Character, item: Item) -> Character {
+
+    var updateCharacter = character
+
+    switch item.impactsWhat {
+    case "health":
+        updateCharacter.stats.health -= item.impact
+        if (updateCharacter.stats.hp > updateCharacter.stats.health) {
+            updateCharacter.stats.hp = updateCharacter.stats.health
+        }
+    case "attack":
+        updateCharacter.stats.attack -= item.impact
+    case "defense":
+        updateCharacter.stats.defense -= item.impact
+    case "speed":
+        updateCharacter.stats.speed -= item.impact
+    case "agility":
+        updateCharacter.stats.agility -= item.impact
+    case "hp":
+        updateCharacter.stats.hp -= item.impact
+    default:
+        print("unhandled impact type: \(item.impactsWhat)")
+    }
+
+    return updateCharacter
+
+}
+
 func applyStatChangesWithTruncation(characterID: String, itemID: String) -> Character {
     
     var updateCharacter = characterModel.getCharacter(for: characterID)
