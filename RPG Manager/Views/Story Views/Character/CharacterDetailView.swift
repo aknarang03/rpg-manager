@@ -80,36 +80,56 @@ struct CharacterDetailView: View {
                 // heading + one row per item
                 CharacterBagView(character: viewModel.character)
 
+                    // a Spacer before each button and after the last one keeps them evenly spaced,
+                    // whichever buttons are showing
                     HStack {
-                        
+
+                        Spacer()
+
                         IconPicker { image in
                             viewModel.updateCharacterIcon(image: image)
                         }
-                        
-                        Button(viewModel.characterAlreadyInMap() ? "-Map" : "+Map") {
+
+                        Spacer()
+
+                        Button {
                             if viewModel.characterAlreadyInMap() {
                                 viewModel.removeCharacterFromMap()
                             } else {
                                 viewModel.addCharacterToMap()
                             }
+                        } label: {
+                            Image(systemName: viewModel.characterAlreadyInMap() ? "mappin.slash" : "mappin")
+                                .font(.title2)
                         }
-                        
+                        .accessibilityLabel(viewModel.characterAlreadyInMap() ? "Remove from map" : "Add to map")
+
                         if character.alive == false {
                             Spacer()
-                            Button("Revive") {
+                            Button {
                                 viewModel.reviveCharacter()
+                            } label: {
+                                Image(systemName: "bolt.heart.fill")
+                                    .font(.title2)
                             }
+                            .accessibilityLabel("Revive")
                         }
 
                         if (userModel.currentUser?.uid) != nil {
                             if youAreCurrentStoryCreator() || youAreCharacterCreator(character: character) {
                                 Spacer()
-                                Button("Delete") {
+                                Button {
                                     viewModel.deleteCharacter()
                                     dismiss()
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.title2)
                                 }
+                                .accessibilityLabel("Delete")
                             }
                         }
+
+                        Spacer()
 
                     }
                     // borderless: otherwise tapping anywhere in this list row

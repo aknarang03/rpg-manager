@@ -23,7 +23,9 @@ struct IconPicker: View {
             selection: $selectedItem,
             matching: .images,
             photoLibrary: .shared()) {
-                Text("Upload icon")
+                Image(systemName: "arrow.up.and.person.rectangle.portrait")
+                    .font(.title2)
+                    .accessibilityLabel("Upload icon")
             }
         
             .onChange(of: selectedItem) {

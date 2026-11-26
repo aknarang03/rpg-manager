@@ -68,51 +68,56 @@ struct FightView: View {
                     
                     Spacer()
                     
+                    // each button takes an equal share of the row (maxWidth: .infinity),
+                    // so they stay evenly spaced
                     HStack { // actions view
-                        
-                        Spacer()
-                        
-                        Button("attack") {
+
+                        Button {
                             viewModel.attackAction()
                             viewModel.showCharacterBag = false
-                        }.disabled(viewModel.showOutcome == true || viewModel.isWorking || !viewModel.canAct)
-                        
-                        Spacer()
-                        
-                        VStack {
-                            
-                            if let char = characterModel.getCharacter(for: viewModel.attackingCharacterID) {
-                                if let bag = char.bag {
-                                    Button("use item") {
-                                        viewModel.showCharacterBag = !viewModel.showCharacterBag
-                                    }.disabled(viewModel.showOutcome == true
-                                               || viewModel.isWorking
-                                               || bag.isEmpty
-                                               || !viewModel.canAct
-                                    )
+                        } label: {
+                            FightActionLabel(title: "attack", systemImage: "figure.fencing")
+                        }
+                        .frame(maxWidth: .infinity)
+                        .disabled(viewModel.showOutcome == true || viewModel.isWorking || !viewModel.canAct)
+
+                        if let char = characterModel.getCharacter(for: viewModel.attackingCharacterID) {
+                            if let bag = char.bag {
+                                Button {
+                                    viewModel.showCharacterBag = !viewModel.showCharacterBag
+                                } label: {
+                                    // same symbol as the Items tab
+                                    FightActionLabel(title: "use item", systemImage: "cross.vial.fill")
                                 }
+                                .frame(maxWidth: .infinity)
+                                .disabled(viewModel.showOutcome == true
+                                          || viewModel.isWorking
+                                          || bag.isEmpty
+                                          || !viewModel.canAct
+                                )
                             }
-                            
-                            
-                        } // end item vstack
-                    
-                        Spacer()
-                        
-                        Button("pass") {
+                        }
+
+                        Button {
                             viewModel.passAction()
                             viewModel.showCharacterBag = false
-                        }.disabled(viewModel.showOutcome == true || viewModel.isWorking || !viewModel.canAct)
-                        
-                        Spacer()
-                        
-                        Button("flee") {
+                        } label: {
+                            FightActionLabel(title: "pass", systemImage: "chevron.forward.2")
+                        }
+                        .frame(maxWidth: .infinity)
+                        .disabled(viewModel.showOutcome == true || viewModel.isWorking || !viewModel.canAct)
+
+                        Button {
                             viewModel.fleeAction()
                             viewModel.showCharacterBag = false
-                        }.disabled(viewModel.showOutcome == true || viewModel.isWorking || !viewModel.canAct)
-                        
-                        Spacer()
-                        
+                        } label: {
+                            FightActionLabel(title: "flee", systemImage: "figure.run")
+                        }
+                        .frame(maxWidth: .infinity)
+                        .disabled(viewModel.showOutcome == true || viewModel.isWorking || !viewModel.canAct)
+
                     } // end actions view
+                    .padding(.horizontal)
                     
                     // item picker on its own full-width row: squeezed into the actions row,
                     // the "use" button could get pushed out on narrower phones
@@ -170,13 +175,17 @@ struct FightView: View {
                     HStack {
                         // stop ends the fight for everyone; leave only stops watching on this device
                         if viewModel.canControlEitherFighter {
-                            Button("Stop") {
+                            Button {
                                 viewModel.stopFight()
+                            } label: {
+                                FightActionLabel(title: "Stop", systemImage: "stop")
                             }
                             Spacer().frame(width: 40)
                         }
-                        Button("Leave") {
+                        Button {
                             viewModel.leaveFight()
+                        } label: {
+                            FightActionLabel(title: "Leave", systemImage: "escape")
                         }
                     }
                 } else {
@@ -210,7 +219,7 @@ struct FightView: View {
                 
                 trailing: Button(action: {}, label: {
                     NavigationLink(destination: FightListView()) {
-                         Text("Fights")
+                         Image(systemName: "list.bullet").accessibilityLabel("Fights")
                     }
                 }
                                 )
@@ -288,15 +297,26 @@ struct CharacterView: View {
     var body: some View {
         
         VStack {
-            
-            if let iconURLString = character.iconURL, let url = URL(string: iconURLString) {
-                IconView(url: url)
-            } else {
-                Rectangle() // to even out spacing
-                    .frame(width: 30, height: 30)
-                    .opacity(0)
+
+            // character icon, with the held item's icon next to it
+            HStack {
+
+                if let iconURLString = character.iconURL, let url = URL(string: iconURLString) {
+                    IconView(url: url)
+                } else {
+                    Rectangle() // to even out spacing
+                        .frame(width: 30, height: 30)
+                        .opacity(0)
+                }
+
+                if let holding = character.heldItem,
+                   let iconURLString = viewModel.getItem(itemID: holding).iconURL,
+                   let url = URL(string: iconURLString) {
+                    IconView(url: url)
+                }
+
             }
-            
+
             if (attacking) {
                 Text(character.characterName)
                     .font(.title)
@@ -310,20 +330,7 @@ struct CharacterView: View {
                 .frame(height: 8)
             
             Text("holding \(viewModel.itemIdToItemName(itemID: character.heldItem ?? "nothing"))")
-            if let holding = character.heldItem {
-                if let iconURLString = viewModel.getItem(itemID: holding).iconURL, let url = URL(string: iconURLString) {
-                    IconView(url: url)
-                } else {
-                    Rectangle() // to even out spacing
-                        .frame(width: 30, height: 30)
-                        .opacity(0)
-                }
-            } else {
-                Rectangle() // to even out spacing
-                    .frame(width: 30, height: 30)
-                    .opacity(0)
-            }
-            
+
         }
         
     }
@@ -378,4 +385,21 @@ struct SetupFightView: View {
         
     }
     
+}
+
+// a fight action button's label: icon above the text
+struct FightActionLabel: View {
+
+    let title: String
+    let systemImage: String
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Image(systemName: systemImage)
+                .font(.title2)
+                .frame(height: 28) // same height for every icon, so the text lines up
+            Text(title)
+        }
+    }
+
 }

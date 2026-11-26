@@ -58,7 +58,7 @@ struct ItemListView: View {
                 
                 trailing: Button(action: {}, label: {
                     NavigationLink(destination: AddItemView()) {
-                         Text("Add Item")
+                         Image(systemName: "plus").accessibilityLabel("Add Item")
                     }
                 }
                                 )

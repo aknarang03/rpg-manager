@@ -67,7 +67,7 @@ struct CharacterListView: View {
                 
                 trailing: Button(action: {}, label: {
                     NavigationLink(destination: AddCharacterView()) {
-                         Text("Add Character")
+                         Image(systemName: "plus").accessibilityLabel("Add Character")
                     }
                 }
                                 )

@@ -62,21 +62,29 @@ struct PlaceDetailView: View {
 
                     Spacer()
 
-                    Button(viewModel.isInMap ? "-Map" : "+Map") {
+                    Button {
                         if viewModel.isInMap {
                             viewModel.removePlaceFromMap()
                         } else {
                             viewModel.addPlaceToMap()
                         }
+                    } label: {
+                        Image(systemName: viewModel.isInMap ? "mappin.slash" : "mappin")
+                            .font(.title2)
                     }
+                    .accessibilityLabel(viewModel.isInMap ? "Remove from map" : "Add to map")
 
                     if (userModel.currentUser?.uid) != nil {
                         if youAreCurrentStoryCreator() || youArePlaceCreator(place: place) {
                             Spacer()
-                            Button("Delete") {
+                            Button {
                                 viewModel.deletePlace()
                                 dismiss()
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.title2)
                             }
+                            .accessibilityLabel("Delete")
                         }
                     }
                     

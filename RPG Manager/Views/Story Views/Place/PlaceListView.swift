@@ -59,7 +59,7 @@ struct PlaceListView: View {
                 
                 trailing: Button(action: {}, label: {
                     NavigationLink(destination: AddPlaceView()) {
-                         Text("Add Place")
+                         Image(systemName: "plus").accessibilityLabel("Add Place")
                     }
                 }
                                 )

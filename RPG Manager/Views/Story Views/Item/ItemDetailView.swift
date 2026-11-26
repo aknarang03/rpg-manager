@@ -93,10 +93,14 @@ struct ItemDetailView: View {
                     if (userModel.currentUser?.uid) != nil {
                         if youAreCurrentStoryCreator() || youAreItemCreator(item: item) {
                             Spacer()
-                            Button("Delete") {
+                            Button {
                                 viewModel.deleteItem()
                                 dismiss()
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.title2)
                             }
+                            .accessibilityLabel("Delete")
                         }
                     }
                     
