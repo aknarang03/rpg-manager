@@ -17,6 +17,7 @@ class MapViewModel: ObservableObject {
     private let storyModel = StoryModel.shared
     private let mapItemModel = MapItemModel.shared
     private let characterModel = CharacterModel.shared
+    private let placeModel = PlaceModel.shared
     
     private var cancellables: Set<AnyCancellable> = []
     @Published var mapItems: [MapItem] = []
@@ -33,6 +34,8 @@ class MapViewModel: ObservableObject {
             .assign(to: &$currentStory)
         mapItemModel.$currentMapItems
             .receive(on: DispatchQueue.main)
+            // places first, so they're drawn underneath characters
+            .map { items in items.sorted { MapViewModel.layer(of: $0) < MapViewModel.layer(of: $1) } }
             .sink { [weak self] newItems in self?.mapItems = newItems
             print("map items update")}
             .store(in: &cancellables)
@@ -48,10 +51,21 @@ class MapViewModel: ObservableObject {
         }
     }
     
+    // drawing order on the map: lower layers are drawn first (underneath)
+    private static func layer(of item: MapItem) -> Int {
+        switch item.type {
+        case MapItemType.place.rawValue: return 0
+        case MapItemType.character.rawValue: return 2
+        default: return 1
+        }
+    }
+
     func getIcon(type: String, id: String) -> String {
         var url = ""
-        if type == "character" {
+        if type == MapItemType.character.rawValue {
             url = characterModel.getIconUrl(for: id) ?? ""
+        } else if type == MapItemType.place.rawValue {
+            url = placeModel.getIconUrl(for: id) ?? ""
         }
         return url
     }

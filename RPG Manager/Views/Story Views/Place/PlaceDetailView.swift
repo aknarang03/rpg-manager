@@ -28,10 +28,10 @@ struct PlaceDetailView: View {
     let userModel = UserModel.shared
 
     var body: some View {
-        
-        NavigationView {
-            
-            VStack {
+
+        // no NavigationView here: this page is pushed onto the Places tab's navigation
+        // stack, and a second one inside it adds an empty bar (the gap at the top)
+        VStack {
                 
                 Text(place.placeName)
                     .font(.largeTitle)
@@ -59,7 +59,17 @@ struct PlaceDetailView: View {
                     IconPicker { image in
                         viewModel.updatePlaceIcon(image: image)
                     }
-                    
+
+                    Spacer()
+
+                    Button(viewModel.isInMap ? "-Map" : "+Map") {
+                        if viewModel.isInMap {
+                            viewModel.removePlaceFromMap()
+                        } else {
+                            viewModel.addPlaceToMap()
+                        }
+                    }
+
                     if (userModel.currentUser?.uid) != nil {
                         if youAreCurrentStoryCreator() || youArePlaceCreator(place: place) {
                             Spacer()
@@ -75,11 +85,9 @@ struct PlaceDetailView: View {
                 }
                 
                 Spacer()
-                
+
             }
-            
-        }
-            
+
     }
     
 }

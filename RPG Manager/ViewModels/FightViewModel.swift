@@ -259,7 +259,19 @@ class FightViewModel: ObservableObject {
     func join(fightID: String) {
         
         guard let existing = fightModel.getFight(for: fightID), !existing.complete else { return }
-        
+
+        // a fighter died while this fight was still live (e.g. a leftover fight):
+        // don't continue it; end it with the other character as winner instead
+        for id in [existing.character1ID, existing.character2ID] {
+            if let fighter = characterModel.getCharacter(for: id), !fighter.alive {
+                fightModel.endFightsAfterDeath(characterID: fighter.characterID, characterName: fighter.characterName)
+                let winnerID = id == existing.character1ID ? existing.character2ID : existing.character1ID
+                let winnerName = characterModel.getCharacter(for: winnerID)?.characterName ?? "The other character"
+                endedMessage = "\(fighter.characterName) is dead, so this fight is over. \(winnerName) wins!"
+                return
+            }
+        }
+
         endedMessage = nil
         
         currentFightID = fightID

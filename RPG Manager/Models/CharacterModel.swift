@@ -280,6 +280,12 @@ class CharacterModel {
         let storyRef = Database.database().reference().child("Stories").child(storyModel.currentStoryID)
         let characterRef = storyRef.child("Characters").child(character.characterID)
         characterRef.setValue(character.toAnyObject())
+
+        // died outside a fight (e.g. used a poison item from their bag):
+        // any live fight they're in ends, and the other fighter wins
+        if !character.alive {
+            FightModel.shared.endFightsAfterDeath(characterID: character.characterID, characterName: character.characterName)
+        }
     }
-    
+
 }

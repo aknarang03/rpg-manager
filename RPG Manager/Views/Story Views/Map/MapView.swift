@@ -91,9 +91,8 @@ struct MapView: View {
                         if imageFrame.width > 0 {
                         ForEach(viewModel.mapItems, id: \.iconID) { item in
 
-                            if let iconUrl = URL(string: viewModel.getIcon(type: item.type, id: item.iconID)) {
-
-                                IconView(url: iconUrl) // Use IconView for each icon
+                                // uploaded icon, or a default symbol if there isn't one
+                                MapIconView(url: URL(string: viewModel.getIcon(type: item.type, id: item.iconID)), type: item.type)
                                     .position(dragPositions[item.iconID] ?? screenPoint(for: item.coordinates))
                                     .gesture(
                                         DragGesture()
@@ -109,8 +108,6 @@ struct MapView: View {
                                                 dragPositions[item.iconID] = nil
                                             } // gesture onended
                                     ) // gesture
-
-                            }
 
                         } // foreach
                         } // image loaded condition
@@ -157,6 +154,28 @@ struct MapView: View {
         
     } // view
     
+}
+
+// a map item's icon: the uploaded image if there is one, otherwise a default symbol
+// (a pin for places, a person for characters) so items without an icon still show up
+struct MapIconView: View {
+
+    let url: URL?
+    let type: String
+
+    var body: some View {
+        if let url = url {
+            IconView(url: url)
+        } else {
+            Image(systemName: type == MapItemType.place.rawValue ? "mappin.circle.fill" : "person.crop.circle.fill")
+                .resizable()
+                .scaledToFit()
+                .foregroundColor(type == MapItemType.place.rawValue ? .red : .blue)
+                .background(Circle().fill(.white)) // readable on any map image
+                .frame(width: 30, height: 30)
+        }
+    }
+
 }
 
 struct DraggableIcon: Identifiable {

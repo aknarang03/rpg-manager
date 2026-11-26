@@ -59,6 +59,47 @@ class FightModel {
         }
     }
     
+    // a character died outside a fight: end every live fight they're in, with the other
+    // fighter as winner. uses a transaction (and bumps turn) so it can't clash with a turn
+    // being taken at the same moment; if the fight already ended, nothing changes.
+    func endFightsAfterDeath(characterID: String, characterName: String) {
+
+        let liveFights = currentFights.filter {
+            !$0.complete && ($0.character1ID == characterID || $0.character2ID == characterID)
+        }
+
+        for fight in liveFights {
+
+            let winnerID = fight.character1ID == characterID ? fight.character2ID : fight.character1ID
+            let fightRef = storyDBRef.child(storyModel.currentStoryID).child("Fights").child(fight.fightID)
+
+            fightRef.runTransactionBlock({ currentData in
+                guard var value = currentData.value as? [String: Any] else {
+                    return TransactionResult.success(withValue: currentData)
+                }
+                if value["complete"] as? Bool ?? false {
+                    return TransactionResult.abort() // already over
+                }
+                var outcomes = value["outcomes"] as? [String] ?? []
+                outcomes.append("\(characterName) died outside the fight.")
+                value["outcomes"] = outcomes
+                value["winner"] = winnerID
+                value["complete"] = true
+                value["turn"] = (value["turn"] as? Int ?? 0) + 1
+                currentData.value = value
+                return TransactionResult.success(withValue: currentData)
+            }, andCompletionBlock: { error, committed, _ in
+                if let error = error {
+                    print("could not end fight \(fight.fightID) after death: \(error.localizedDescription)")
+                } else if committed {
+                    print("ended fight \(fight.fightID): \(characterName) died outside the fight")
+                }
+            }, withLocalEvents: false)
+
+        }
+
+    }
+
     // asks firebase whether a fight still exists (used before treating a fight as deleted)
     func fightExists(fightID: String, completion: @escaping (Bool) -> Void) {
         storyDBRef.child(storyModel.currentStoryID).child("Fights").child(fightID).getData { error, snapshot in

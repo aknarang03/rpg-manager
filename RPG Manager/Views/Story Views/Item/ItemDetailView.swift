@@ -29,7 +29,8 @@ struct ItemDetailView: View {
 
     var body: some View {
         
-        NavigationView {
+        // no NavigationView here: this page is pushed onto the Items tab's navigation stack,
+        // and a second one inside it adds an empty bar (the gap at the top)
             
             VStack {
                 
@@ -107,7 +108,6 @@ struct ItemDetailView: View {
                 
             }
             
-        }
             
     }
     
