@@ -132,6 +132,7 @@ struct TeamIconView: View {
            let iconURLString = viewModel.getCharacter(characterID: id)?.iconURL,
            let url = URL(string: iconURLString) {
             IconView(url: url)
+                .grayscale(viewModel.getCharacter(characterID: id)?.alive == false ? 1 : 0) // dead: gray until revived
         } else {
             Image(systemName: "questionmark.app.fill")
                 .foregroundColor(.gray)

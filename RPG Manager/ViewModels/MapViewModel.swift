@@ -27,6 +27,9 @@ class MapViewModel: ObservableObject {
     @Published var isUploading: Bool = false
     @Published var uploadError: String? = nil
 
+    // dead characters' icons are shown in gray; kept up to date so a revive turns them back
+    @Published var deadCharacterIDs: Set<String> = []
+
 
     init() {
         storyModel.$currentStory
@@ -39,6 +42,15 @@ class MapViewModel: ObservableObject {
             .sink { [weak self] newItems in self?.mapItems = newItems
             print("map items update")}
             .store(in: &cancellables)
+        characterModel.$currentCharacters
+            .map { Set($0.filter { !$0.alive }.map { $0.characterID }) }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .assign(to: &$deadCharacterIDs)
+    }
+
+    func isDead(item: MapItem) -> Bool {
+        item.type == MapItemType.character.rawValue && deadCharacterIDs.contains(item.iconID)
     }
 
     func updateStoryMapImg(image: UIImage) {

@@ -30,6 +30,7 @@ struct CharacterListView: View {
                             HStack {
                                 if let iconURLString = character.iconURL, let url = URL(string: iconURLString) {
                                     IconView(url: url)
+                                        .grayscale(!character.alive ? 1 : 0) // dead: gray until revived
                                 }
                                 Text(character.characterName)
                                 Spacer()

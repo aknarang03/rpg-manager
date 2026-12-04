@@ -93,6 +93,7 @@ struct MapView: View {
 
                                 // uploaded icon, or a default symbol if there isn't one
                                 MapIconView(url: URL(string: viewModel.getIcon(type: item.type, id: item.iconID)), type: item.type)
+                                    .grayscale(viewModel.isDead(item: item) ? 1 : 0) // dead: gray until revived
                                     .position(dragPositions[item.iconID] ?? screenPoint(for: item.coordinates))
                                     .gesture(
                                         DragGesture()

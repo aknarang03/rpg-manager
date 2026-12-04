@@ -312,6 +312,7 @@ struct FighterTile: View {
                 ZStack {
                     if let iconURLString = character?.iconURL, let url = URL(string: iconURLString) {
                         IconView(url: url)
+                            .grayscale(isDead ? 1 : 0) // dead: gray until revived
                     } else {
                         Image(systemName: "person.crop.circle.fill")
                             .resizable()
@@ -412,6 +413,7 @@ struct TeamSetupColumn: View {
                 HStack(spacing: 6) {
                     if let iconURLString = viewModel.character(id)?.iconURL, let url = URL(string: iconURLString) {
                         IconView(url: url)
+                            .grayscale(viewModel.character(id)?.alive == false ? 1 : 0) // dead: gray until revived
                     }
                     Text(viewModel.character(id)?.characterName ?? "Unknown")
                         .lineLimit(1)

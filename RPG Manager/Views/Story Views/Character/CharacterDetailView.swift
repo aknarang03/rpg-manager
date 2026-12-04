@@ -47,6 +47,7 @@ struct CharacterDetailView: View {
 
                     if let iconURLString = character.iconURL, let url = URL(string: iconURLString) {
                         IconView(url: url)
+                            .grayscale(!viewModel.character.alive ? 1 : 0) // dead: gray until revived (live copy, so a revive shows right away)
                             .padding(.top)
                     }
 
