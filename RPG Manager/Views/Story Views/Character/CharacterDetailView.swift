@@ -93,6 +93,12 @@ struct CharacterDetailView: View {
 
                         Spacer()
 
+                        DrawIconButton { image in
+                            viewModel.updateCharacterIcon(image: image)
+                        }
+
+                        Spacer()
+
                         Button {
                             if viewModel.characterAlreadyInMap() {
                                 viewModel.removeCharacterFromMap()

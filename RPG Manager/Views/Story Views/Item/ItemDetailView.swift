@@ -91,6 +91,12 @@ struct ItemDetailView: View {
                     IconPicker { image in
                         viewModel.updateItemIcon(image: image)
                     }
+
+                    Spacer()
+
+                    DrawIconButton { image in
+                        viewModel.updateItemIcon(image: image)
+                    }
                     
                     if (userModel.currentUser?.uid) != nil {
                         if youAreCurrentStoryCreator() || youAreItemCreator(item: item) {

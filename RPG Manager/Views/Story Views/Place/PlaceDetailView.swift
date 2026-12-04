@@ -64,6 +64,12 @@ struct PlaceDetailView: View {
 
                     Spacer()
 
+                    DrawIconButton { image in
+                        viewModel.updatePlaceIcon(image: image)
+                    }
+
+                    Spacer()
+
                     Button {
                         if viewModel.isInMap {
                             viewModel.removePlaceFromMap()
