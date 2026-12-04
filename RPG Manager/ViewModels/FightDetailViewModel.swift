@@ -29,10 +29,21 @@ class FightDetailViewModel: ObservableObject {
             .store(in: &cancellables)
     }
     
-    func getWinner() -> Character {
-        // it is checked in the view that a winner exists
-        let winner = characterModel.getCharacter(for: fight.winner!)!
-        return winner
+    // the winning team's characters (empty if there's no winner)
+    func winners() -> [Character] {
+        guard let team = fight.winningTeam else { return [] }
+        return fight.members(ofTeam: team).compactMap { characterModel.getCharacter(for: $0) }
+    }
+
+    // "A", "A & B", or "A, B & C"
+    func teamNames(_ ids: [String]) -> String {
+        let names = ids.map { getCharacterName(characterID: $0) }
+        switch names.count {
+        case 0: return ""
+        case 1: return names[0]
+        case 2: return "\(names[0]) & \(names[1])"
+        default: return names.dropLast().joined(separator: ", ") + " & " + names.last!
+        }
     }
     
     func getCharacterName (characterID: String) -> String {

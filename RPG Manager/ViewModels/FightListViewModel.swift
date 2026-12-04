@@ -42,11 +42,15 @@ class FightListViewModel: ObservableObject {
         }
     }
     
-    func characterIsWinner (characterID: String, winnerID: String) -> Bool {
-        if characterID == winnerID {
-            return true
+    // "A", "A & B", or "A, B & C"
+    func teamNames(_ ids: [String]) -> String {
+        let names = ids.map { getCharacterName(characterID: $0) }
+        switch names.count {
+        case 0: return ""
+        case 1: return names[0]
+        case 2: return "\(names[0]) & \(names[1])"
+        default: return names.dropLast().joined(separator: ", ") + " & " + names.last!
         }
-        return false
     }
     
     func removeFight(fightID: String) {

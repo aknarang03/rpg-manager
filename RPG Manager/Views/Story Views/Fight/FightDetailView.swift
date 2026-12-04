@@ -24,25 +24,30 @@ struct FightDetailView: View {
                     
         VStack {
             
-            if (fight.complete) {
+            if (viewModel.fight.complete) {
                 
-                if !(fight.winner == nil || fight.winner == "") {
+                if !viewModel.winners().isEmpty {
                     
                     VStack {
                         
-                        Text("Winner")
+                        Text(viewModel.winners().count == 1 ? "Winner" : "Winners")
                             .font(.largeTitle)
                             .padding()
                         
                         Image(systemName: "crown.fill")
                             .foregroundColor(.gray)
                         
-                        if let iconURLString = viewModel.getWinner().iconURL, let url = URL(string: iconURLString) {
-                            IconView(url: url)
+                        HStack(spacing: 16) {
+                            ForEach(viewModel.winners(), id: \.characterID) { winner in
+                                VStack {
+                                    if let iconURLString = winner.iconURL, let url = URL(string: iconURLString) {
+                                        IconView(url: url)
+                                    }
+                                    Text(winner.characterName)
+                                        .font(.title3)
+                                }
+                            }
                         }
-                        
-                        Text(viewModel.getWinner().characterName)
-                            .font(.title3)
                         
                     } // winner stack
                     
@@ -93,7 +98,7 @@ struct FightDetailView: View {
         } // vstack
         
             
-        .navigationBarTitle("\(viewModel.getCharacterName(characterID: fight.character1ID)) vs \(viewModel.getCharacterName(characterID: fight.character2ID))")
+        .navigationBarTitle("\(viewModel.teamNames(fight.team1)) vs \(viewModel.teamNames(fight.team2))")
         
     }
     

@@ -10,71 +10,63 @@ import Foundation
 import Combine
 
 // fights are shared in real time: the fight in firebase is the source of truth for whose
-// turn it is, the log, and whether it's over. this view model follows one fight
+// turn it is, who's out, the log, and whether it's over. this view model follows one fight
 // (currentFightID) and every device following the same fight sees the same thing.
+// a fight is two teams of 1-4 characters. turns go in speed order (fastest first),
+// and you can only attack the other team.
 class FightViewModel: ObservableObject {
-    
+
     let userModel = UserModel.shared
     let storyModel = StoryModel.shared
     let fightModel = FightModel.shared
     let itemModel = ItemModel.shared
     let characterModel = CharacterModel.shared
-        
+
     var cancellables: Set<AnyCancellable> = []
-        
+
     @Published var showCharacterBag: Bool = false
     @Published var itemToConsume: String = ""
-    
+
     @Published var isWorking = false // true while this device's turn is being saved
-    
+
     @Published var characters: [Character] = []
-    
-    // set by the setup pickers before a fight; set from the fight while in one
-    @Published var character1ID: String
-    @Published var character1Stats: Stats
-    
-    @Published var character2ID: String
-    @Published var character2Stats: Stats
-    
+
+    // set on the setup screen before a fight; set from the fight while in one
+    @Published var team1IDs: [String] = []
+    @Published var team2IDs: [String] = []
+
     @Published var attackingCharacterID: String = ""
-    
+
+    // who the attacker has picked: an enemy to attack, and who to use an item on (self or a teammate)
+    @Published var attackTargetID: String? = nil
+    @Published var itemTargetID: String? = nil
+
     // the fight this device is following (nil when not in a fight)
     @Published var currentFightID: String? = nil
     @Published var fight: Fight = FightViewModel.emptyFight
-    
+
     // latest turn's outcome, shown briefly on every device in the fight
     @Published var showOutcomeStr: String = ""
     @Published var showOutcome: Bool = false
-    
+
     // shown when another device took the turn first
     @Published var turnError: String? = nil
-    
+
     // shown on the setup screen after a fight ends
     @Published var endedMessage: String? = nil
-    
-    @Published var character1: Character = Character(characterID: "", creatorID: "", characterName: "", characterDescription: "", stats: Stats(health: 0, attack: 0, defense: 0, speed: 0, agility: 0, hp: 0), isPlayer: false, heldItem: "", iconURL: "", alive: false)
-    @Published var character2: Character = Character(characterID: "", creatorID: "", characterName: "", characterDescription: "", stats: Stats(health: 0, attack: 0, defense: 0, speed: 0, agility: 0, hp: 0), isPlayer: false, heldItem: "", iconURL: "", alive: false)
-            
+
     @Published var fightOngoing = false
-    
-    private static let emptyFight = Fight(fightID: "", userID: "", character1ID: "", character2ID: "", outcomes: nil, winner: "", complete: false)
-    
+
+    private static let emptyFight = Fight(fightID: "", userID: "", team1: [], team2: [], turnOrder: [], complete: false)
+
     private var seenOutcomeCount: Int? = nil   // outcomes already shown, so we only pop up new ones
     private var hasSeenCurrentFight = false    // the fight has shown up in firebase at least once
     private var outcomeToken = 0               // so an old hide-timer doesn't hide a newer outcome
-    
+
     init() {
-        self.character1ID = ""
-        self.character2ID = ""
-        // use real stats when updating stats, but use these when calculating and showing things
-        self.character1Stats = Stats(health: 0, attack: 0, defense: 0, speed: 0, agility: 0, hp: 0)
-        self.character2Stats = Stats(health: 0, attack: 0, defense: 0, speed: 0, agility: 0, hp: 0)
-        // need to call updateCharacters() when characters are changed, so that the two character refs are still accurate even if they are changed somewhere else in the app
         characterModel.$currentCharacters
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] newChars in
-                self?.characters = newChars
-                self?.updateCharacters() }
+            .sink { [weak self] newChars in self?.characters = newChars }
             .store(in: &cancellables)
         // follow the current fight as it changes in firebase (turns taken on any device)
         fightModel.$currentFights
@@ -83,20 +75,20 @@ class FightViewModel: ObservableObject {
             .store(in: &cancellables)
         NotificationCenter.default.addObserver(self, selector: #selector(handleResumeFight(notification:)), name: Notification.Name("resumeFight"), object: nil)
     }
-    
+
     // "Join Fight" in FightDetailView
     @objc private func handleResumeFight(notification: Notification) {
         if let fight = notification.object as? Fight {
             join(fightID: fight.fightID)
         }
     }
-    
+
     // MARK: - following a fight
-    
+
     private func syncFight(from fights: [Fight]) {
-        
+
         guard let fightID = currentFightID else { return }
-        
+
         guard let updated = fights.first(where: { $0.fightID == fightID }) else {
             // right after starting, the new fight may not have arrived yet.
             // if it was there before and now isn't, double-check with firebase before
@@ -111,32 +103,39 @@ class FightViewModel: ObservableObject {
             return
         }
         hasSeenCurrentFight = true
-        
+
         apply(fight: updated)
-        
+
         // pop up the newest outcome when a turn was taken (on this or another device)
         let count = updated.outcomes?.count ?? 0
         if let seen = seenOutcomeCount, count > seen, let last = updated.outcomes?.last {
             showLatestOutcome(last)
         }
         seenOutcomeCount = count
-        
+
         if updated.complete {
             endedMessage = endMessage(for: updated)
             endLocalSession()
         }
-        
+
     }
-    
+
     private func apply(fight: Fight) {
+        let turnChanged = fight.attackingCharacterID != self.fight.attackingCharacterID || fight.turn != self.fight.turn
         self.fight = fight
-        character1ID = fight.character1ID
-        character2ID = fight.character2ID
+        team1IDs = fight.team1
+        team2IDs = fight.team2
         attackingCharacterID = fight.attackingCharacterID ?? ""
         fightOngoing = !fight.complete
-        updateCharacters()
+        if turnChanged {
+            // new turn: nothing picked yet (items default to the attacker themself)
+            attackTargetID = nil
+            itemTargetID = nil
+            showCharacterBag = false
+            itemToConsume = ""
+        }
     }
-    
+
     private func showLatestOutcome(_ outcome: String) {
         showOutcomeStr = outcome
         showOutcome = true
@@ -147,16 +146,17 @@ class FightViewModel: ObservableObject {
             self.showOutcome = false
         }
     }
-    
+
     private func endMessage(for fight: Fight) -> String {
         let lastOutcome = fight.outcomes?.last.map { "\($0)\n" } ?? ""
-        if let winnerID = fight.winner, winnerID != "",
-           let winnerName = characterModel.getCharacter(for: winnerID)?.characterName {
-            return "\(lastOutcome)\(winnerName) wins!"
+        if let winningTeam = fight.winningTeam {
+            let names = teamNames(fight.members(ofTeam: winningTeam))
+            let verb = fight.members(ofTeam: winningTeam).count == 1 ? "wins" : "win"
+            return "\(lastOutcome)\(names) \(verb)!"
         }
         return "\(lastOutcome)The fight was stopped."
     }
-    
+
     // stop following the fight on this device only
     private func endLocalSession() {
         currentFightID = nil
@@ -165,41 +165,147 @@ class FightViewModel: ObservableObject {
         fightOngoing = false
         fight = FightViewModel.emptyFight
         attackingCharacterID = ""
-        character1ID = ""
-        character2ID = ""
+        attackTargetID = nil
+        itemTargetID = nil
+        team1IDs = []
+        team2IDs = []
         showOutcome = false
         showCharacterBag = false
         itemToConsume = ""
         isWorking = false
     }
-    
+
+    // MARK: - characters in the fight
+
+    func character(_ id: String) -> Character? {
+        characters.first(where: { $0.characterID == id })
+    }
+
+    // stats used for fight math and display (capped at 0-100)
+    func stats(_ id: String) -> Stats {
+        guard let character = character(id) else {
+            return Stats(health: 0, attack: 0, defense: 0, speed: 0, agility: 0, hp: 0)
+        }
+        return getTruncatedStats(character: character)
+    }
+
+    var attacker: Character? {
+        character(attackingCharacterID)
+    }
+
+    var attackerTeam: Int? {
+        fight.team(of: attackingCharacterID)
+    }
+
+    func isOut(_ id: String) -> Bool {
+        fight.isOut(id)
+    }
+
+    // enemies the attacker can still hit
+    var targetableEnemies: [String] {
+        guard let team = attackerTeam else { return [] }
+        return fight.standing(onTeam: team == 1 ? 2 : 1)
+    }
+
+    // the attacker and their teammates still standing (who an item can be used on)
+    var targetableAllies: [String] {
+        guard let team = attackerTeam else { return [] }
+        return fight.standing(onTeam: team)
+    }
+
+    // who an attack would hit: the picked enemy, or the only one left
+    var effectiveAttackTarget: String? {
+        if let picked = attackTargetID, targetableEnemies.contains(picked) {
+            return picked
+        }
+        return targetableEnemies.count == 1 ? targetableEnemies.first : nil
+    }
+
+    // who an item would be used on: the picked teammate, or the attacker themself
+    var effectiveItemTarget: String {
+        if let picked = itemTargetID, targetableAllies.contains(picked) {
+            return picked
+        }
+        return attackingCharacterID
+    }
+
+    // tapping a fighter on the fight screen: an enemy becomes the attack target,
+    // a teammate (or yourself) becomes the item target
+    func selectFighter(_ id: String) {
+        guard canAct else { return }
+        if targetableEnemies.contains(id) {
+            attackTargetID = id
+        } else if targetableAllies.contains(id) {
+            itemTargetID = id
+        }
+    }
+
+    func teamNames(_ ids: [String]) -> String {
+        let names = ids.map { character($0)?.characterName ?? "Unknown" }
+        switch names.count {
+        case 0: return ""
+        case 1: return names[0]
+        case 2: return "\(names[0]) & \(names[1])"
+        default: return names.dropLast().joined(separator: ", ") + " & " + names.last!
+        }
+    }
+
     // MARK: - permissions
-    
+
     // the attacking character's creator or the story's creator can take its turn
     var canAct: Bool {
-        guard let attacker = characterModel.getCharacter(for: attackingCharacterID) else { return false }
+        guard let attacker = attacker else { return false }
         return youAreCurrentStoryCreator() || youAreCharacterCreator(character: attacker)
     }
-    
+
     // can act for at least one of the fighters (allowed to stop the fight for everyone)
     var canControlEitherFighter: Bool {
         if youAreCurrentStoryCreator() { return true }
-        return [character1ID, character2ID].contains { id in
-            if let character = characterModel.getCharacter(for: id) {
+        return fight.allFighters.contains { id in
+            if let character = character(id) {
                 return youAreCharacterCreator(character: character)
             }
             return false
         }
     }
-    
+
     // who we're waiting on, for the "Waiting for ..." message
     func attackerOwnerName() -> String {
-        guard let attacker = characterModel.getCharacter(for: attackingCharacterID) else { return "another player" }
+        guard let attacker = attacker else { return "another player" }
         return userModel.getUsername(for: attacker.creatorID) ?? "another player"
     }
-    
+
+    // MARK: - setting up teams
+
+    func teamIDs(_ team: Int) -> [String] {
+        team == 1 ? team1IDs : team2IDs
+    }
+
+    // characters that aren't on either team yet
+    var unpickedCharacters: [Character] {
+        characters.filter { !team1IDs.contains($0.characterID) && !team2IDs.contains($0.characterID) }
+    }
+
+    func addToTeam(_ team: Int, characterID: String) {
+        guard teamIDs(team).count < Fight.maxTeamSize,
+              !team1IDs.contains(characterID), !team2IDs.contains(characterID) else { return }
+        if team == 1 {
+            team1IDs.append(characterID)
+        } else {
+            team2IDs.append(characterID)
+        }
+    }
+
+    func removeFromTeam(_ team: Int, characterID: String) {
+        if team == 1 {
+            team1IDs.removeAll { $0 == characterID }
+        } else {
+            team2IDs.removeAll { $0 == characterID }
+        }
+    }
+
     // MARK: - starting / joining / leaving
-    
+
     func shouldStart() -> Bool {
         return startBlockedReason() == nil
     }
@@ -207,136 +313,130 @@ class FightViewModel: ObservableObject {
     // why the Start button is disabled, shown under it (nil = ready to start)
     func startBlockedReason() -> String? {
 
-        if character1ID == "" || character2ID == "" {
-            return "Pick two characters to fight."
-        }
-        if character1ID == character2ID {
-            return "Pick two different characters."
+        if team1IDs.isEmpty || team2IDs.isEmpty {
+            return "Add at least one character to each team."
         }
 
-        for id in [character1ID, character2ID] {
-            if let character = characterModel.getCharacter(for: id), !character.alive {
+        let everyone = team1IDs + team2IDs
+
+        for id in everyone {
+            if let character = character(id), !character.alive {
                 return "\(character.characterName) is dead. Revive them first."
             }
         }
 
         // a character can only be in one live fight at a time
-        for id in [character1ID, character2ID] {
+        for id in everyone {
             let inLiveFight = fightModel.currentFights.contains { other in
-                !other.complete && (other.character1ID == id || other.character2ID == id)
+                !other.complete && other.includes(id) && !other.isOut(id)
             }
             if inLiveFight {
-                let name = characterModel.getCharacter(for: id)?.characterName ?? "A character"
+                let name = character(id)?.characterName ?? "A character"
                 return "\(name) is already in a live fight. Join or stop it from Fights first."
             }
         }
 
         return nil
     }
-    
-    // whoever is faster moves first
-    private func firstAttackerID() -> String {
-        updateCharacters()
-        return character2Stats.speed > character1Stats.speed ? character2ID : character1ID
+
+    // everyone, fastest first. ties: team 1 before team 2, then the order they were added
+    private func makeTurnOrder(team1: [String], team2: [String]) -> [String] {
+        let everyone = team1 + team2
+        return everyone.enumerated()
+            .sorted { a, b in
+                let speedA = stats(a.element).speed
+                let speedB = stats(b.element).speed
+                return speedA != speedB ? speedA > speedB : a.offset < b.offset
+            }
+            .map { $0.element }
     }
-    
+
     func startFight() {
-        
-        guard let uid = userModel.currentUser?.uid else { return }
-        
+
+        guard let uid = userModel.currentUser?.uid, shouldStart() else { return }
+
         endedMessage = nil
-        
-        let newFight = Fight(fightID: idWithTimeInterval(), userID: uid, character1ID: character1ID, character2ID: character2ID, winner: "", complete: false, attackingCharacterID: firstAttackerID(), turn: 0)
+
+        let order = makeTurnOrder(team1: team1IDs, team2: team2IDs)
+        let newFight = Fight(fightID: idWithTimeInterval(), userID: uid, team1: team1IDs, team2: team2IDs, turnOrder: order, complete: false, attackingCharacterID: order.first, turn: 0)
         fightModel.startFight(fight: newFight) // create the fight in firebase
-        
+
         currentFightID = newFight.fightID
         hasSeenCurrentFight = false
         seenOutcomeCount = 0
+        fight = FightViewModel.emptyFight
         apply(fight: newFight)
-        
+
     }
-    
+
     func join(fightID: String) {
-        
+
         guard let existing = fightModel.getFight(for: fightID), !existing.complete else { return }
 
-        // a fighter died while this fight was still live (e.g. a leftover fight):
-        // don't continue it; end it with the other character as winner instead
-        for id in [existing.character1ID, existing.character2ID] {
-            if let fighter = characterModel.getCharacter(for: id), !fighter.alive {
+        endedMessage = nil
+
+        // a fighter died while this fight was live (e.g. a leftover fight) but isn't marked
+        // out yet: mark them out now. if that leaves a team empty, the fight ends, and
+        // following it below shows who won.
+        for id in existing.allFighters where !existing.isOut(id) {
+            if let fighter = character(id), !fighter.alive {
                 fightModel.endFightsAfterDeath(characterID: fighter.characterID, characterName: fighter.characterName)
-                let winnerID = id == existing.character1ID ? existing.character2ID : existing.character1ID
-                let winnerName = characterModel.getCharacter(for: winnerID)?.characterName ?? "The other character"
-                endedMessage = "\(fighter.characterName) is dead, so this fight is over. \(winnerName) wins!"
-                return
             }
         }
 
-        endedMessage = nil
-        
         currentFightID = fightID
         hasSeenCurrentFight = true
         seenOutcomeCount = existing.outcomes?.count ?? 0 // don't pop up turns from before we joined
+        fight = FightViewModel.emptyFight
         apply(fight: existing)
-        
-        // fights from before real-time fights have no shared turn state yet
-        if existing.attackingCharacterID == nil {
-            let first = firstAttackerID()
-            attackingCharacterID = first
-            fightModel.initTurnStateIfMissing(fightID: fightID, firstAttackerID: first)
+
+        // older fights have no turn order (or no shared turn state at all) yet
+        if existing.turnOrder.isEmpty || existing.attackingCharacterID == nil {
+            let order = makeTurnOrder(team1: existing.team1, team2: existing.team2)
+            if existing.attackingCharacterID == nil {
+                attackingCharacterID = order.first ?? ""
+            }
+            fightModel.initTurnStateIfMissing(fightID: fightID, turnOrder: order)
         }
-        
+
     }
-    
+
     // end the fight for everyone
     func stopFight() {
         fightModel.endFight(fightID: fight.fightID)
         endedMessage = "The fight was stopped."
         endLocalSession()
     }
-    
+
     // stop following the fight on this device; it keeps going for everyone else
     func leaveFight() {
         endLocalSession()
     }
-    
+
     // MARK: - turns
-    
-    private func otherCharacterID(_ id: String) -> String {
-        return id == character1ID ? character2ID : character1ID
-    }
-    
-    // the attacking and defending characters (real stats) and their truncated stats
-    private func fighters() -> (attacker: Character, attackerStats: Stats, defender: Character, defenderStats: Stats) {
-        if attackingCharacterID == character2ID {
-            return (character2, character2Stats, character1, character1Stats)
-        }
-        return (character1, character1Stats, character2, character2Stats)
-    }
-    
+
     // save a turn. the transaction makes sure it's still this character's turn; only if it
     // succeeds are the character changes written, so a turn can never be applied twice.
-    private func submitTurn(outcome: String, changed: [Character], winnerID explicitWinner: String? = nil, afterCommit: (() -> Void)? = nil) {
-        
+    // changed: characters whose stats changed. anyone whose hp hits 0 dies and is out.
+    // alsoOut: anyone else leaving the fight this turn (fleeing).
+    private func submitTurn(outcome: String, changed: [Character], alsoOut: [String] = [], afterCommit: (() -> Void)? = nil) {
+
         guard let fightID = currentFightID, canAct, !isWorking else { return }
-        
+
         let actorID = attackingCharacterID
         var changed = changed
-        var winnerID = explicitWinner
-        
-        // anyone whose hp hit 0 dies, and the other fighter wins
+        var newlyOut = alsoOut
+
         for i in changed.indices where changed[i].stats.hp <= 0 {
             changed[i].stats.hp = 0
             changed[i].alive = false
-            if winnerID == nil {
-                winnerID = otherCharacterID(changed[i].characterID)
-            }
+            newlyOut.append(changed[i].characterID)
         }
-        
+
         isWorking = true
         turnError = nil
-        
-        fightModel.takeTurn(fightID: fightID, expectedTurn: fight.turn, actorID: actorID, outcome: outcome, nextAttackerID: otherCharacterID(actorID), winnerID: winnerID) { [weak self] committed in
+
+        fightModel.takeTurn(fightID: fightID, expectedTurn: fight.turn, actorID: actorID, outcome: outcome, newlyOut: newlyOut) { [weak self] committed in
             guard let self = self else { return }
             self.isWorking = false
             if committed {
@@ -351,92 +451,100 @@ class FightViewModel: ObservableObject {
                 }
             }
         }
-        
+
     }
-    
+
+    // the attacker leaves the fight; their teammates keep going
     func fleeAction() {
-        
-        let (attackingChar, _, defendingChar, _) = fighters()
-        
-        let attackerOutcome = fightModel.getOutcomeString(type: OutcomeType.attackerFlee, attackerName: attackingChar.characterName, defenderName: defendingChar.characterName, impact: "", itemName: "")
-        let defenderOutcome = fightModel.getOutcomeString(type: OutcomeType.defenderIdle, attackerName: attackingChar.characterName, defenderName: defendingChar.characterName, impact: "", itemName: "")
-        
-        // the character who didn't flee wins
-        submitTurn(outcome: "\(attackerOutcome)\n\(defenderOutcome)", changed: [], winnerID: defendingChar.characterID)
-        
+        guard let attacker = attacker else { return }
+        let outcome = fightModel.getOutcomeString(type: OutcomeType.attackerFlee, attackerName: attacker.characterName, defenderName: "", impact: "", itemName: "")
+        submitTurn(outcome: outcome, changed: [], alsoOut: [attacker.characterID])
     }
-    
+
     func attackAction() {
-        
-        let (attackingChar, attackingCharStats, defendingChar, defendingCharStats) = fighters()
-        var defender = defendingChar
-        
-        let damage = calculateDamage(attackerStats: attackingCharStats, defenderStats: defendingCharStats)
-        
-        let avoidChance = calcAvoidChance(attackerStats: attackingCharStats, defenderStats: defendingCharStats)
+
+        guard let attacker = attacker,
+              let targetID = effectiveAttackTarget,
+              var defender = character(targetID) else { return }
+
+        let attackerStats = stats(attacker.characterID)
+        let defenderStats = stats(targetID)
+
+        let damage = calculateDamage(attackerStats: attackerStats, defenderStats: defenderStats)
+
+        let avoidChance = calcAvoidChance(attackerStats: attackerStats, defenderStats: defenderStats)
         let tryAvoid = Int.random(in: 0...100)
-        
-        let attackerOutcome = fightModel.getOutcomeString(type: OutcomeType.attackerAttack, attackerName: attackingChar.characterName, defenderName: defendingChar.characterName, impact: String(damage), itemName: "")
+
+        let attackerOutcome = fightModel.getOutcomeString(type: OutcomeType.attackerAttack, attackerName: attacker.characterName, defenderName: defender.characterName, impact: String(damage), itemName: "")
         let defenderOutcome: String
         var changed: [Character] = []
-        
+
         if (tryAvoid < avoidChance) { // defender avoids attack
-            defenderOutcome = fightModel.getOutcomeString(type: OutcomeType.defenderAvoid, attackerName: attackingChar.characterName, defenderName: defendingChar.characterName, impact: String(damage), itemName: "")
+            defenderOutcome = fightModel.getOutcomeString(type: OutcomeType.defenderAvoid, attackerName: attacker.characterName, defenderName: defender.characterName, impact: String(damage), itemName: "")
         } else { // defender is hit
             defender.stats.hp = max(defender.stats.hp - damage, 0)
             changed = [defender]
-            defenderOutcome = fightModel.getOutcomeString(type: OutcomeType.defenderGetHit, attackerName: attackingChar.characterName, defenderName: defendingChar.characterName, impact: String(damage), itemName: "")
+            defenderOutcome = fightModel.getOutcomeString(type: OutcomeType.defenderGetHit, attackerName: attacker.characterName, defenderName: defender.characterName, impact: String(damage), itemName: "")
         }
-        
+
         submitTurn(outcome: "\(attackerOutcome)\n\(defenderOutcome)", changed: changed)
-        
+
     }
-    
+
+    // use a consumable from the attacker's bag on themself or a teammate.
     // stats will be truncated right away since item is consumable; unlike with passive / equippable
     func consumeItemAction() {
-        
-        let (attackingChar, _, defendingChar, _) = fighters()
+
+        guard let attacker = attacker else { return }
         let itemID = itemToConsume
         itemToConsume = ""
-        
+
+        let targetID = effectiveItemTarget
+        let targetName = character(targetID)?.characterName ?? "Unknown"
+
         guard let item = itemModel.getItem(for: itemID) else {
-            submitTurn(outcome: "\(attackingChar.characterName) tries to use item.\n\(defendingChar.characterName) idles.", changed: [])
+            submitTurn(outcome: "\(attacker.characterName) tries to use an item.", changed: [])
             return
         }
-        
+
         let plusMinus = item.impact < 0 ? "" : "+"
         let impactStr = "\(plusMinus)\(item.impact) \(item.impactsWhat)"
-        
-        let attackerOutcome = fightModel.getOutcomeString(type: OutcomeType.attackerUsesItem, attackerName: attackingChar.characterName, defenderName: defendingChar.characterName, impact: impactStr, itemName: item.itemName)
-        let defenderOutcome = fightModel.getOutcomeString(type: OutcomeType.defenderIdle, attackerName: attackingChar.characterName, defenderName: defendingChar.characterName, impact: impactStr, itemName: item.itemName)
-        
+
+        let outcome: String
+        if targetID == attacker.characterID {
+            outcome = fightModel.getOutcomeString(type: OutcomeType.attackerUsesItem, attackerName: attacker.characterName, defenderName: "", impact: impactStr, itemName: item.itemName)
+        } else {
+            outcome = "\(attacker.characterName) uses \(item.itemName) on \(targetName) for \(impactStr)."
+        }
+
         var changed: [Character] = []
         if !(item.impactsWhat == "none" || item.impact == 0) {
-            changed = [applyStatChangesWithTruncation(characterID: attackingChar.characterID, itemID: item.itemID)]
+            changed = [applyStatChangesWithTruncation(characterID: targetID, itemID: item.itemID)]
         } else {
             print("item has no impact")
         }
-        
-        submitTurn(outcome: "\(attackerOutcome)\n\(defenderOutcome)", changed: changed) { [weak self] in
-            // only use up the item once the turn is saved
-            self?.characterModel.consumeItem(characterID: attackingChar.characterID, itemID: itemID)
+
+        submitTurn(outcome: outcome, changed: changed) { [weak self] in
+            // only use up the item once the turn is saved. it comes out of the attacker's bag
+            self?.characterModel.consumeItem(characterID: attacker.characterID, itemID: itemID)
         }
-        
+
     }
-    
+
     func passAction() {
-        
-        let (attackingChar, _, defendingChar, _) = fighters()
-        
-        let attackerOutcome = fightModel.getOutcomeString(type: OutcomeType.attackerPass, attackerName: attackingChar.characterName, defenderName: defendingChar.characterName, impact: "", itemName: "")
-        let defenderOutcome = fightModel.getOutcomeString(type: OutcomeType.defenderIdle, attackerName: attackingChar.characterName, defenderName: defendingChar.characterName, impact: "", itemName: "")
-        
-        submitTurn(outcome: "\(attackerOutcome)\n\(defenderOutcome)", changed: [])
-        
+        guard let attacker = attacker else { return }
+        let outcome = fightModel.getOutcomeString(type: OutcomeType.attackerPass, attackerName: attacker.characterName, defenderName: "", impact: "", itemName: "")
+        submitTurn(outcome: outcome, changed: [])
     }
-    
+
     // MARK: - helpers
-    
+
+    // consumables in the attacker's bag, for the item picker
+    var attackerConsumables: [String] {
+        guard let bag = attacker?.bag else { return [] }
+        return bag.keys.sorted().filter { getItemType(itemID: $0) == "consumable" }
+    }
+
     func itemIdToItemName(itemID: String) -> String {
         guard let itemName = itemModel.getItemName(for: itemID) else {
             print("Item name not found for \(itemID)")
@@ -444,7 +552,7 @@ class FightViewModel: ObservableObject {
         }
         return itemName
     }
-    
+
     func getItemType(itemID: String) -> String {
         guard let item = itemModel.getItem(for: itemID) else {
             print("Item not found for \(itemID)")
@@ -452,7 +560,7 @@ class FightViewModel: ObservableObject {
         }
         return item.type
     }
-    
+
     func getItem(itemID: String) -> Item {
         guard let item = itemModel.getItem(for: itemID) else {
             print("Item not found for \(itemID)")
@@ -460,24 +568,14 @@ class FightViewModel: ObservableObject {
         }
         return item
     }
-    
-    func updateCharacters () { // update references to the two selected characters, including truncated stats
-        if let char1 = characters.first(where: { $0.characterID == character1ID }),
-           let char2 = characters.first(where: { $0.characterID == character2ID }) {
-            character1 = char1
-            character2 = char2
-            character1Stats = getTruncatedStats(character: char1)
-            character2Stats = getTruncatedStats(character: char2)
-        }
-    }
-    
+
     func calculateDamage(attackerStats: Stats, defenderStats: Stats) -> Int {
         var damage = max(0, (attackerStats.attack - defenderStats.defense) / 2)
         let randomFactor = Double.random(in: 0.8...1.2)
         damage = Int(Double(damage) * randomFactor)
         return max(damage, 1)
     }
-    
+
     func calcAvoidChance(attackerStats: Stats, defenderStats: Stats) -> Int {
         guard attackerStats.agility + defenderStats.agility > 0 else {
             return 0
@@ -485,63 +583,56 @@ class FightViewModel: ObservableObject {
         let avoidChance = Double(defenderStats.agility) / Double(attackerStats.agility + defenderStats.agility) * 0.5 * 100
         return Int(avoidChance)
     }
-    
-    func character1Attacking() -> Bool {
-        return character1ID == attackingCharacterID
-    }
-    func character2Attacking() -> Bool {
-        return character2ID == attackingCharacterID
-    }
-    
+
     // couldnt use the story model one because of what seems to be a synchronization issue...
     func getTruncatedStats(character: Character) -> Stats {
-                
+
         var stats = character.stats
-        
+
         if (character.stats.health > 100) {
             stats.health = 100
         }
         else if (character.stats.health < 0) {
             stats.health = 0
         }
-    
+
         if (character.stats.attack > 100) {
             stats.attack = 100
         }
         else if (character.stats.attack < 0) {
             stats.attack = 0
         }
-    
+
         if (character.stats.defense > 100) {
             stats.defense = 100
         }
         else if (character.stats.defense < 0) {
             stats.defense = 0
         }
-    
+
         if (character.stats.speed > 100) {
             stats.speed = 100
         }
         else if (character.stats.speed < 0) {
             stats.speed = 0
         }
-        
+
         if (character.stats.agility > 100) {
             stats.agility = 100
         }
         else if (character.stats.agility < 0) {
             stats.agility = 0
         }
-    
+
         if (character.stats.hp > character.stats.health) {
             stats.hp = stats.health
         }
         else if (character.stats.hp < 0) {
             stats.hp = 0
         }
-        
+
         return stats
-        
+
     }
-        
+
 }

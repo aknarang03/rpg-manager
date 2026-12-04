@@ -26,26 +26,17 @@ struct FightListView: View {
                     
                     HStack {
                         
-                        if let iconURLString = viewModel.getCharacter(characterID: fight.character1ID)?.iconURL, let url = URL(string: iconURLString) {
-                            IconView(url: url)
-                        } else {
-                            Image(systemName: "questionmark.app.fill")
-                                .foregroundColor(.gray)
-                        }
+                        // first fighter of each team (the names say who else is in it)
+                        TeamIconView(characterID: fight.team1.first, viewModel: viewModel)
                         
                         Image(systemName: "flame.fill")
                             .foregroundColor(.gray)
                         
-                        if let iconURLString = viewModel.getCharacter(characterID: fight.character2ID)?.iconURL, let url = URL(string: iconURLString) {
-                            IconView(url: url)
-                        } else {
-                            Image(systemName: "questionmark.app.fill")
-                                .foregroundColor(.gray)
-                        }
+                        TeamIconView(characterID: fight.team2.first, viewModel: viewModel)
                         
                         NavigationLink(destination: FightDetailView(fight: fight)) {
                             VStack(alignment: .leading) {
-                                Text("\(viewModel.getCharacterName(characterID: fight.character1ID)) vs \(viewModel.getCharacterName(characterID: fight.character2ID))")
+                                Text("\(viewModel.teamNames(fight.team1)) vs \(viewModel.teamNames(fight.team2))")
                             }
                         }
                         
@@ -128,4 +119,23 @@ struct FightListView: View {
     }
     
     
+}
+
+// a fighter's icon in the fights list (a question mark if there's no icon)
+struct TeamIconView: View {
+
+    let characterID: String?
+    @ObservedObject var viewModel: FightListViewModel
+
+    var body: some View {
+        if let id = characterID,
+           let iconURLString = viewModel.getCharacter(characterID: id)?.iconURL,
+           let url = URL(string: iconURLString) {
+            IconView(url: url)
+        } else {
+            Image(systemName: "questionmark.app.fill")
+                .foregroundColor(.gray)
+        }
+    }
+
 }

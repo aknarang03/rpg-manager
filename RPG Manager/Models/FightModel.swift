@@ -59,43 +59,75 @@ class FightModel {
         }
     }
     
-    // a character died outside a fight: end every live fight they're in, with the other
-    // fighter as winner. uses a transaction (and bumps turn) so it can't clash with a turn
-    // being taken at the same moment; if the fight already ended, nothing changes.
+    // a character died outside a fight: they're out of every live fight they're in.
+    // if that leaves their team with nobody standing, the other team wins; if it was their
+    // turn, the turn moves on. uses a transaction (and bumps turn) so it can't clash with a
+    // turn being taken at the same moment; if the fight already ended, nothing changes.
     func endFightsAfterDeath(characterID: String, characterName: String) {
 
         let liveFights = currentFights.filter {
-            !$0.complete && ($0.character1ID == characterID || $0.character2ID == characterID)
+            !$0.complete && $0.includes(characterID) && !$0.isOut(characterID)
         }
 
         for fight in liveFights {
 
-            let winnerID = fight.character1ID == characterID ? fight.character2ID : fight.character1ID
             let fightRef = storyDBRef.child(storyModel.currentStoryID).child("Fights").child(fight.fightID)
 
             fightRef.runTransactionBlock({ currentData in
                 guard var value = currentData.value as? [String: Any] else {
                     return TransactionResult.success(withValue: currentData)
                 }
-                if value["complete"] as? Bool ?? false {
-                    return TransactionResult.abort() // already over
+                guard let current = Fight(dict: value), !current.complete, !current.isOut(characterID) else {
+                    return TransactionResult.abort() // already over, or already out
                 }
-                var outcomes = value["outcomes"] as? [String] ?? []
-                outcomes.append("\(characterName) died outside the fight.")
-                value["outcomes"] = outcomes
-                value["winner"] = winnerID
-                value["complete"] = true
-                value["turn"] = (value["turn"] as? Int ?? 0) + 1
+                FightModel.applyTurnResult(to: &value, fight: current, outcome: "\(characterName) died outside the fight.", newlyOut: [characterID], turnTaken: false)
                 currentData.value = value
                 return TransactionResult.success(withValue: currentData)
             }, andCompletionBlock: { error, committed, _ in
                 if let error = error {
-                    print("could not end fight \(fight.fightID) after death: \(error.localizedDescription)")
+                    print("could not update fight \(fight.fightID) after death: \(error.localizedDescription)")
                 } else if committed {
-                    print("ended fight \(fight.fightID): \(characterName) died outside the fight")
+                    print("fight \(fight.fightID): \(characterName) died outside the fight")
                 }
             }, withLocalEvents: false)
 
+        }
+
+    }
+
+    // the shared end-of-turn bookkeeping, done inside a transaction on the fight's raw data:
+    // log the outcome, mark newly out characters, and either declare the winning team or
+    // hand the turn to the next character in turn order who's still standing.
+    // turnTaken: the attacker just acted (false when something happened outside the fight,
+    // in which case the turn only moves on if the attacker is the one who's now out).
+    private static func applyTurnResult(to value: inout [String: Any], fight: Fight, outcome: String, newlyOut: [String], turnTaken: Bool) {
+
+        var outcomes = value["outcomes"] as? [String] ?? []
+        outcomes.append(outcome)
+        value["outcomes"] = outcomes
+
+        var out = fight.outIDs
+        for id in newlyOut where !out.contains(id) {
+            out.append(id)
+        }
+        value["outIDs"] = out
+        value["turn"] = fight.turn + 1
+
+        let team1Left = !fight.standing(onTeam: 1, out: out).isEmpty
+        let team2Left = !fight.standing(onTeam: 2, out: out).isEmpty
+
+        if !team1Left || !team2Left {
+            // one side (or, rarely, both) has nobody left: the fight is over
+            if let winningTeam = fight.winner(out: out) {
+                value["winningTeam"] = winningTeam
+            }
+            value["complete"] = true
+        } else if let attacker = fight.attackingCharacterID {
+            // the turn was taken, or the attacker is now out: next one in turn order.
+            // otherwise it stays the current attacker's turn
+            if turnTaken || out.contains(attacker) {
+                value["attackingCharacterID"] = fight.nextAttacker(after: attacker, out: out)
+            }
         }
 
     }
@@ -164,43 +196,36 @@ class FightModel {
     
     // take one turn of a shared fight. this is a firebase transaction, so if two devices
     // try to take the same turn at once, only one of them succeeds.
+    // newlyOut: characters who died or fled this turn. whose turn is next, and whether a
+    // team has won, is worked out here from the saved fight, so every device agrees.
     // completion(true) means this device's turn was saved; false means someone else already
     // took it (or the fight ended), and nothing was changed.
-    func takeTurn(fightID: String, expectedTurn: Int, actorID: String, outcome: String, nextAttackerID: String, winnerID: String? = nil, completion: @escaping (Bool) -> Void) {
-        
+    func takeTurn(fightID: String, expectedTurn: Int, actorID: String, outcome: String, newlyOut: [String] = [], completion: @escaping (Bool) -> Void) {
+
         let fightRef = storyDBRef.child(storyModel.currentStoryID).child("Fights").child(fightID)
-        
+
         fightRef.runTransactionBlock({ currentData in
-            
+
             // firebase may run this first with no local data; returning success lets it
             // retry with the real value from the server
             guard var value = currentData.value as? [String: Any] else {
                 return TransactionResult.success(withValue: currentData)
             }
-            
-            let complete = value["complete"] as? Bool ?? false
-            let turn = value["turn"] as? Int ?? 0
-            let attacker = value["attackingCharacterID"] as? String
-            
+
             // someone else already acted, or the fight is over
-            if complete || turn != expectedTurn || attacker != actorID {
+            guard let current = Fight(dict: value),
+                  !current.complete,
+                  current.turn == expectedTurn,
+                  current.attackingCharacterID == actorID
+            else {
                 return TransactionResult.abort()
             }
-            
-            var outcomes = value["outcomes"] as? [String] ?? []
-            outcomes.append(outcome)
-            value["outcomes"] = outcomes
-            value["attackingCharacterID"] = nextAttackerID
-            value["turn"] = turn + 1
-            
-            if let winnerID = winnerID {
-                value["winner"] = winnerID
-                value["complete"] = true
-            }
-            
+
+            FightModel.applyTurnResult(to: &value, fight: current, outcome: outcome, newlyOut: newlyOut, turnTaken: true)
+
             currentData.value = value
             return TransactionResult.success(withValue: currentData)
-            
+
         }, andCompletionBlock: { error, committed, _ in
             if let error = error {
                 print("could not take turn: \(error.localizedDescription)")
@@ -212,20 +237,27 @@ class FightModel {
         
     }
     
-    // fights created before real-time fights have no shared turn state.
+    // older fights have no turn order (and the oldest no shared turn state at all).
     // set it once (whoever joins first sets it; later calls change nothing).
-    func initTurnStateIfMissing(fightID: String, firstAttackerID: String) {
-        
+    func initTurnStateIfMissing(fightID: String, turnOrder: [String]) {
+
         let fightRef = storyDBRef.child(storyModel.currentStoryID).child("Fights").child(fightID)
-        
+
         fightRef.runTransactionBlock({ currentData in
             guard var value = currentData.value as? [String: Any] else {
                 return TransactionResult.success(withValue: currentData)
             }
-            if value["attackingCharacterID"] != nil {
+            let hasOrder = !(value["turnOrder"] as? [String] ?? []).isEmpty
+            let hasAttacker = value["attackingCharacterID"] != nil
+            if hasOrder && hasAttacker {
                 return TransactionResult.abort() // already set up
             }
-            value["attackingCharacterID"] = firstAttackerID
+            if !hasOrder {
+                value["turnOrder"] = turnOrder
+            }
+            if !hasAttacker {
+                value["attackingCharacterID"] = turnOrder.first
+            }
             value["turn"] = value["turn"] as? Int ?? 0
             currentData.value = value
             return TransactionResult.success(withValue: currentData)
