@@ -133,6 +133,7 @@ class FightViewModel: ObservableObject {
             itemTargetID = nil
             showCharacterBag = false
             itemToConsume = ""
+            scheduleNPCTurnIfNeeded()
         }
     }
 
@@ -252,9 +253,15 @@ class FightViewModel: ObservableObject {
 
     // MARK: - permissions
 
+    // NPCs always take their own turns
+    var attackerIsNPC: Bool {
+        attacker.map { !$0.isPlayer } ?? false
+    }
+    
     // the attacking character's creator or the story's creator can take its turn
+    // (nobody can for an NPC)
     var canAct: Bool {
-        guard let attacker = attacker else { return false }
+        guard let attacker = attacker, !attackerIsNPC else { return false }
         return youAreCurrentStoryCreator() || youAreCharacterCreator(character: attacker)
     }
 
@@ -419,9 +426,10 @@ class FightViewModel: ObservableObject {
     // succeeds are the character changes written, so a turn can never be applied twice.
     // changed: characters whose stats changed. anyone whose hp hits 0 dies and is out.
     // alsoOut: anyone else leaving the fight this turn (fleeing).
-    private func submitTurn(outcome: String, changed: [Character], alsoOut: [String] = [], afterCommit: (() -> Void)? = nil) {
-
-        guard let fightID = currentFightID, canAct, !isWorking else { return }
+    // byNPC: an NPC is taking its own turn (no person needs permission)
+    private func submitTurn(outcome: String, changed: [Character], alsoOut: [String] = [], byNPC: Bool = false, afterCommit: (() -> Void)? = nil) {
+        
+        guard let fightID = currentFightID, canAct || byNPC, !isWorking else { return }
 
         let actorID = attackingCharacterID
         var changed = changed
@@ -444,7 +452,8 @@ class FightViewModel: ObservableObject {
                 for character in changed {
                     self.characterModel.updateCharacterStats(character: character)
                 }
-            } else {
+            } else if !byNPC {
+                // (for NPCs this just means another device ran the same NPC turn first)
                 self.turnError = "That turn was already taken."
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
                     self?.turnError = nil
@@ -454,17 +463,40 @@ class FightViewModel: ObservableObject {
 
     }
 
-    // the attacker leaves the fight; their teammates keep going
+    // MARK: buttons (a person's turn)
+    
     func fleeAction() {
+        performFlee()
+    }
+    
+    func attackAction() {
+        guard let targetID = effectiveAttackTarget else { return }
+        performAttack(on: targetID)
+    }
+    
+    func consumeItemAction() {
+        let itemID = itemToConsume
+        itemToConsume = ""
+        performUseItem(itemID: itemID, on: effectiveItemTarget)
+    }
+    
+    func passAction() {
+        performPass()
+    }
+    
+    // MARK: moves (used by the buttons above and by NPCs)
+    
+    // the attacker leaves the fight; their teammates keep going
+    private func performFlee(byNPC: Bool = false) {
         guard let attacker = attacker else { return }
         let outcome = fightModel.getOutcomeString(type: OutcomeType.attackerFlee, attackerName: attacker.characterName, defenderName: "", impact: "", itemName: "")
-        submitTurn(outcome: outcome, changed: [], alsoOut: [attacker.characterID])
+        submitTurn(outcome: outcome, changed: [], alsoOut: [attacker.characterID], byNPC: byNPC)
     }
-
-    func attackAction() {
-
+    
+    private func performAttack(on targetID: String, byNPC: Bool = false) {
+        
         guard let attacker = attacker,
-              let targetID = effectiveAttackTarget,
+              targetableEnemies.contains(targetID),
               var defender = character(targetID) else { return }
 
         let attackerStats = stats(attacker.characterID)
@@ -487,23 +519,19 @@ class FightViewModel: ObservableObject {
             defenderOutcome = fightModel.getOutcomeString(type: OutcomeType.defenderGetHit, attackerName: attacker.characterName, defenderName: defender.characterName, impact: String(damage), itemName: "")
         }
 
-        submitTurn(outcome: "\(attackerOutcome)\n\(defenderOutcome)", changed: changed)
-
+        submitTurn(outcome: "\(attackerOutcome)\n\(defenderOutcome)", changed: changed, byNPC: byNPC)
+        
     }
-
+    
     // use a consumable from the attacker's bag on themself or a teammate.
     // stats will be truncated right away since item is consumable; unlike with passive / equippable
-    func consumeItemAction() {
-
-        guard let attacker = attacker else { return }
-        let itemID = itemToConsume
-        itemToConsume = ""
-
-        let targetID = effectiveItemTarget
+    private func performUseItem(itemID: String, on targetID: String, byNPC: Bool = false) {
+        
+        guard let attacker = attacker, targetableAllies.contains(targetID) else { return }
         let targetName = character(targetID)?.characterName ?? "Unknown"
 
         guard let item = itemModel.getItem(for: itemID) else {
-            submitTurn(outcome: "\(attacker.characterName) tries to use an item.", changed: [])
+            submitTurn(outcome: "\(attacker.characterName) tries to use an item.", changed: [], byNPC: byNPC)
             return
         }
 
@@ -524,17 +552,86 @@ class FightViewModel: ObservableObject {
             print("item has no impact")
         }
 
-        submitTurn(outcome: outcome, changed: changed) { [weak self] in
+        submitTurn(outcome: outcome, changed: changed, byNPC: byNPC) { [weak self] in
             // only use up the item once the turn is saved. it comes out of the attacker's bag
             self?.characterModel.consumeItem(characterID: attacker.characterID, itemID: itemID)
         }
 
     }
 
-    func passAction() {
+    private func performPass(byNPC: Bool = false) {
         guard let attacker = attacker else { return }
         let outcome = fightModel.getOutcomeString(type: OutcomeType.attackerPass, attackerName: attacker.characterName, defenderName: "", impact: "", itemName: "")
-        submitTurn(outcome: outcome, changed: [])
+        submitTurn(outcome: outcome, changed: [], byNPC: byNPC)
+    }
+    
+    // MARK: - NPC turns
+    
+    // when it's an NPC's turn, it acts by itself after a second. every device following the
+    // fight does this; the turn transaction makes sure only one of them actually saves it.
+    private func scheduleNPCTurnIfNeeded() {
+        
+        guard let fightID = currentFightID, !fight.complete, attackerIsNPC else { return }
+        let turn = fight.turn
+        let npcID = attackingCharacterID
+        
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            guard let self = self, self.npcTurnStillPending(fightID: fightID, turn: turn, npcID: npcID) else { return }
+            if !self.isWorking {
+                self.takeNPCTurn()
+            }
+            // nobody can take an NPC's turn by hand, so if it didn't go through
+            // (e.g. a network hiccup), try again rather than leave the fight stuck
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
+                guard let self = self, self.npcTurnStillPending(fightID: fightID, turn: turn, npcID: npcID) else { return }
+                self.scheduleNPCTurnIfNeeded()
+            }
+        }
+
+    }
+
+    // still the same NPC's same turn in the fight this device is following
+    private func npcTurnStillPending(fightID: String, turn: Int, npcID: String) -> Bool {
+        currentFightID == fightID
+            && fight.turn == turn
+            && attackingCharacterID == npcID
+            && !fight.complete
+            && attackerIsNPC
+    }
+    
+    private func takeNPCTurn() {
+        
+        guard let npc = attacker, let team = attackerTeam else { return }
+        
+        func info(_ id: String) -> NPCFighterInfo {
+            NPCFighterInfo(id: id, stats: stats(id))
+        }
+        
+        // consumables in its bag that add hp
+        let healingItems = (npc.bag ?? [:]).keys
+            .filter { getItemType(itemID: $0) == "consumable" }
+            .compactMap { itemModel.getItem(for: $0) }
+            .filter { $0.impactsWhat == "hp" && $0.impact > 0 }
+        
+        let brain = NPCBrain(
+            intelligence: npc.npcIntelligence,
+            me: info(npc.characterID),
+            allies: fight.standing(onTeam: team).map(info),
+            enemies: fight.standing(onTeam: team == 1 ? 2 : 1).map(info),
+            healingItems: healingItems
+        )
+        
+        switch brain.decide() {
+        case .attack(let targetID):
+            performAttack(on: targetID, byNPC: true)
+        case .useItem(let itemID, let targetID):
+            performUseItem(itemID: itemID, on: targetID, byNPC: true)
+        case .pass:
+            performPass(byNPC: true)
+        case .flee:
+            performFlee(byNPC: true)
+        }
+        
     }
 
     // MARK: - helpers

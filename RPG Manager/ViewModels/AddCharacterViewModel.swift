@@ -21,6 +21,7 @@ class AddCharacterViewModel: ObservableObject {
     @Published var speed: Float = 0
     @Published var agility: Float = 0
     @Published var isPlayer: String = "true"
+    @Published var intelligence: NPCIntelligence = .normal // only used for NPCs
     
     func addCharacter() {
         
@@ -33,7 +34,7 @@ class AddCharacterViewModel: ObservableObject {
         var playerbool = false
         if (isPlayer == "false") { playerbool = false } else { playerbool = true }
         
-        let newCharacter = Character(characterID: idWithTimeInterval(), creatorID: userModel.currentUser!.uid, characterName: characterName, characterDescription: characterDescription, stats: Stats(health: healthVal, attack: attackVal, defense: defenseVal, speed: speedVal, agility: agilityVal, hp: healthVal), bag: [:], isPlayer: playerbool, heldItem: "", iconURL: "", alive: true)
+        let newCharacter = Character(characterID: idWithTimeInterval(), creatorID: userModel.currentUser!.uid, characterName: characterName, characterDescription: characterDescription, stats: Stats(health: healthVal, attack: attackVal, defense: defenseVal, speed: speedVal, agility: agilityVal, hp: healthVal), bag: [:], isPlayer: playerbool, heldItem: "", iconURL: "", alive: true, intelligence: playerbool ? nil : intelligence.rawValue)
         characterModel.addCharacterToStory(character: newCharacter)
 
     }

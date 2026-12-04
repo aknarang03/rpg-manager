@@ -61,7 +61,11 @@ struct FightView: View {
                         .padding(.top)
 
                     // only the character's creator or the story creator can take its turn
-                    if !viewModel.canAct {
+                    if viewModel.attackerIsNPC {
+                        // NPCs take their own turns
+                        Text("\(viewModel.attacker?.characterName ?? "The NPC") is thinking…")
+                            .foregroundColor(.secondary)
+                    } else if !viewModel.canAct {
                         Text("Waiting for \(viewModel.attackerOwnerName())'s turn…")
                             .foregroundColor(.secondary)
                     } else {

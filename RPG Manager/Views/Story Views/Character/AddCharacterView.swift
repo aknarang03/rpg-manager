@@ -64,6 +64,19 @@ struct AddCharacterView: View {
                 .pickerStyle(MenuPickerStyle())
             }
             
+            // NPCs fight on their own; this is how clever they are about it
+            if viewModel.isPlayer == "false" {
+                HStack {
+                    Text("Intelligence")
+                    Picker("Intelligence", selection: $viewModel.intelligence) {
+                        ForEach(NPCIntelligence.allCases, id: \.self) { level in
+                            Text(level.label).tag(level)
+                        }
+                    }
+                    .pickerStyle(MenuPickerStyle())
+                }
+            }
+            
             Spacer()
             
             Button ("Add") {

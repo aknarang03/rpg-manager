@@ -22,8 +22,9 @@ struct Character {
     var heldItem: String?
     var iconURL: String?
     var alive: Bool
+    var intelligence: String? // NPCs only: an NPCIntelligence raw value (nil = normal)
     
-    init (characterID: String, creatorID: String, characterName: String, characterDescription: String, stats: Stats, bag: [String: Int]? = nil, isPlayer: Bool, heldItem: String, iconURL: String, alive: Bool) {
+    init (characterID: String, creatorID: String, characterName: String, characterDescription: String, stats: Stats, bag: [String: Int]? = nil, isPlayer: Bool, heldItem: String, iconURL: String, alive: Bool, intelligence: String? = nil) {
         self.ref = nil
         self.characterID = characterID
         self.creatorID = creatorID
@@ -35,6 +36,7 @@ struct Character {
         self.heldItem = heldItem
         self.iconURL = iconURL
         self.alive = alive
+        self.intelligence = intelligence
     }
     
     init? (snapshot: DataSnapshot) {
@@ -73,6 +75,12 @@ struct Character {
         self.heldItem = heldItem
         self.iconURL = iconURL
         self.alive = alive
+        self.intelligence = value["intelligence"] as? String
+    }
+
+    // how clever this NPC is in fights; anything missing or unknown counts as normal
+    var npcIntelligence: NPCIntelligence {
+        NPCIntelligence(rawValue: intelligence ?? "") ?? .normal
     }
     
     func toAnyObject () -> Dictionary<String, Any> {
@@ -104,6 +112,9 @@ struct Character {
         }
         if let iconURL = self.iconURL {
             dict["iconURL"] = iconURL
+        }
+        if let intelligence = self.intelligence {
+            dict["intelligence"] = intelligence
         }
         
         return dict

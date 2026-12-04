@@ -43,7 +43,7 @@ struct CharacterDetailView: View {
                         .font(.largeTitle)
                         .padding(.bottom, 4)
                     Text("\(character.characterDescription)")
-                    Text("\(character.alive ? "alive" : "dead") \(character.isPlayer ? "player" : "NPC")")
+                    Text("\(character.alive ? "alive" : "dead") \(character.isPlayer ? "player" : "NPC (\(character.npcIntelligence.label.lowercased()))")")
 
                     if let iconURLString = character.iconURL, let url = URL(string: iconURLString) {
                         IconView(url: url)
