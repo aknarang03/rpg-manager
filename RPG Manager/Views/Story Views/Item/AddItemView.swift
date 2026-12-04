@@ -12,6 +12,7 @@ struct AddItemView: View {
     
     @StateObject var viewModel: AddItemViewModel = AddItemViewModel()
     @EnvironmentObject var appState: AppState
+    @Environment(\.dismiss) private var dismiss // back to the list after adding
 
     var body: some View {
                 
@@ -61,7 +62,8 @@ struct AddItemView: View {
             
             Button ("Add") {
                 viewModel.addItem()
-            }.disabled(((viewModel.type.rawValue == "passive" || viewModel.type.rawValue == "equippable") && viewModel.impactsWhat.rawValue == "hp") || viewModel.itemName == "") // do not allow a passive or equippable item that impacts hp
+                dismiss()
+}.disabled(((viewModel.type.rawValue == "passive" || viewModel.type.rawValue == "equippable") && viewModel.impactsWhat.rawValue == "hp") || viewModel.itemName == "") // do not allow a passive or equippable item that impacts hp
             
             Spacer()
             

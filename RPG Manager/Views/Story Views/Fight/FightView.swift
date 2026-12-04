@@ -268,12 +268,15 @@ struct TeamArcView: View {
 
     }
 
-    // spread the fighters along an arc from -60° to +60°. the middle of the arc is
-    // furthest from the other team; the ends curve in toward it.
+    // place the fighters along an arc (up to -60° to +60° for a full team). the middle of
+    // the arc is furthest from the other team; the ends curve in toward it.
     private func position(index: Int, count: Int, in size: CGSize) -> CGPoint {
 
-        let maxAngle = Double.pi / 3 // 60°
-        let angle: Double = count <= 1 ? 0 : -maxAngle + (2 * maxAngle) * Double(index) / Double(count - 1)
+        let maxAngle = Double.pi / 3 // 60°: where the ends of a full team of 4 sit
+        // the same 40° between neighbors no matter the team size, centered on the middle,
+        // so a team of 2 or 3 stays close together instead of spreading to the ends
+        let step = 2 * maxAngle / Double(Fight.maxTeamSize - 1)
+        let angle = (Double(index) - Double(count - 1) / 2) * step
 
         // vertical: as spread out as the height allows
         let radius = max((size.height - tileHeight) / 2 / sin(maxAngle), 0)

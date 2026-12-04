@@ -11,6 +11,7 @@ struct AddCollaboratorView: View {
     
     @StateObject var viewModel: AddCollaboratorViewModel = AddCollaboratorViewModel()
     @EnvironmentObject var appState: AppState
+    @Environment(\.dismiss) private var dismiss // back to the list after adding
 
     var body: some View {
                     
@@ -24,9 +25,18 @@ struct AddCollaboratorView: View {
             .padding(.top)
             
             Button ("Add") {
-                viewModel.addCollaborator()
+                // only go back if it worked; otherwise the reason shows below
+                if viewModel.addCollaborator() {
+                    dismiss()
+                }
             }.disabled(viewModel.username == "")
             
+            if let error = viewModel.errorMessage {
+                Text(error)
+                    .font(.caption)
+                    .foregroundColor(.red)
+            }
+
             Spacer()
             
         }

@@ -12,6 +12,7 @@ struct AddPlaceView: View {
     
     @StateObject var viewModel: AddPlaceViewModel = AddPlaceViewModel()
     @EnvironmentObject var appState: AppState
+    @Environment(\.dismiss) private var dismiss // back to the list after adding
 
     var body: some View {
                 
@@ -32,7 +33,8 @@ struct AddPlaceView: View {
                     
             Button ("Add") {
                 viewModel.addPlace()
-            }.disabled(viewModel.placeName == "")
+                dismiss()
+}.disabled(viewModel.placeName == "")
             
         }
         

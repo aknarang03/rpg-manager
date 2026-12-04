@@ -11,6 +11,7 @@ struct AddStoryView: View {
     
     @StateObject var viewModel: AddStoryViewModel = AddStoryViewModel()
     @EnvironmentObject var appState: AppState
+    @Environment(\.dismiss) private var dismiss // back to the list after adding
 
     var body: some View {
                     
@@ -33,7 +34,8 @@ struct AddStoryView: View {
             
             Button ("Add") {
                 viewModel.addStory()
-            }.disabled (viewModel.storyName == "")
+                dismiss()
+}.disabled (viewModel.storyName == "")
             
             Spacer()
             

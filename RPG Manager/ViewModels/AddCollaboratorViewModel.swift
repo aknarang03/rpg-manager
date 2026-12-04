@@ -14,24 +14,33 @@ class AddCollaboratorViewModel: ObservableObject {
     
     @Published var username: String = ""
     
-    func addCollaborator() {
+    // why the last add didn't work (shown on screen)
+    @Published var errorMessage: String? = nil
+
+    // returns true if the collaborator was added
+    func addCollaborator() -> Bool {
         
         if (username == userModel.currentUser?.username) {
             print("Cannot add yourself")
-            return
+            errorMessage = "You can't add yourself."
+            return false
         }
         if (username == userModel.getUsername(for: storyModel.currentStory!.creator)) {
             print("Cannot add creator")
-            return
+            errorMessage = "That's the story's creator."
+            return false
         }
         
         guard let newCollaborator = userModel.getId(for: username)
         else {
             print("Cannot find user by this username")
-            return
+            errorMessage = "No user with that username."
+            return false
         }
                 
         storyModel.addCollaboratorToStory(collaboratorID: newCollaborator)
+        errorMessage = nil
+        return true
         
     }
 

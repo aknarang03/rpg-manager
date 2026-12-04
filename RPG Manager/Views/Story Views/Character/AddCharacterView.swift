@@ -11,6 +11,7 @@ struct AddCharacterView: View {
     
     @StateObject var viewModel: AddCharacterViewModel = AddCharacterViewModel()
     @EnvironmentObject var appState: AppState
+    @Environment(\.dismiss) private var dismiss // back to the list after adding
 
     var body: some View {
         
@@ -81,7 +82,8 @@ struct AddCharacterView: View {
             
             Button ("Add") {
                 viewModel.addCharacter()
-            }.disabled(viewModel.health == 0 || viewModel.characterName == "" || viewModel.isPlayer == "")
+                dismiss()
+}.disabled(viewModel.health == 0 || viewModel.characterName == "" || viewModel.isPlayer == "")
             
             Spacer()
             
